@@ -1,6 +1,7 @@
 use std::fmt::Display;
+use crate::bit_set::BitSet;
 use crate::cell::Cell;
-use crate::cell_set::CellSet;
+use crate::cell_set::{CellCoords, CellSet};
 use crate::digit::Digit;
 use crate::digit_set::DigitSet;
 
@@ -17,20 +18,20 @@ impl Grid {
         }
     }
 
-    fn get_index(row: Digit, column: Digit) -> usize {
-        9*(row.number() as usize - 1) + (column.number() as usize - 1)
+    fn get_index(coords: CellCoords) -> usize {
+        coords.get_index() as usize
     }
 
-    pub fn get_cell(&self, row: Digit, column: Digit) -> &Cell {
-        &self.cells[Self::get_index(row, column)]
+    pub fn get_cell(&self, coords: CellCoords) -> &Cell {
+        &self.cells[Self::get_index(coords)]
     }
 
     fn get_cell_by_index(&self, index: usize) -> Option<&Cell> {
         self.cells.get(index)
     }
 
-    pub fn get_cell_mut(&mut self, row: Digit, column: Digit) -> &mut Cell {
-        &mut self.cells[Self::get_index(row, column)]
+    pub fn get_cell_mut(&mut self, coords: CellCoords) -> &mut Cell {
+        &mut self.cells[Self::get_index(coords)]
     }
 
     pub fn is_fully_marked(&self) -> bool {
@@ -58,9 +59,9 @@ impl Grid {
     }
 
     fn has_duplicates(&self, cells: CellSet) -> bool {
-        let mut digits = DigitSet::empty();
-        for (row, col) in cells.into_iter() {
-            let digit = self.get_cell(row, col).get_digit();
+        let mut digits = DigitSet::new();
+        for coords in cells.into_iter() {
+            let digit = self.get_cell(coords).get_digit();
             if digit.is_some() {
                 if digits.contains(digit.unwrap()) {
                     return true;
@@ -103,7 +104,7 @@ impl Display for Grid {
 
 #[cfg(test)]
 mod tests {
-    use crate::cell_set::CellSet;
+    use crate::cell_set::{CellCoords, CellSet};
     use crate::digit::Digit;
     use crate::grid::Grid;
 
@@ -111,9 +112,9 @@ mod tests {
 
     #[test]
     fn test_get_index() {
-        assert_eq!(Grid::get_index(Digit::One, Digit::One), 0);
-        assert_eq!(Grid::get_index(Digit::Nine, Digit::Nine), 80);
-        assert_eq!(Grid::get_index(Digit::Three, Digit::Seven), 24);
+        assert_eq!(Grid::get_index(CellCoords(Digit::One, Digit::One)), 0);
+        assert_eq!(Grid::get_index(CellCoords(Digit::Nine, Digit::Nine)), 80);
+        assert_eq!(Grid::get_index(CellCoords(Digit::Three, Digit::Seven)), 24);
     }
 
     #[test]
@@ -130,8 +131,8 @@ mod tests {
     #[test]
     fn test_invalid() {
         let mut grid1 = Grid::new();
-        grid1.get_cell_mut(Digit::Three, Digit::Two).set_digit(Digit::One);
-        grid1.get_cell_mut(Digit::Three, Digit::Seven).set_digit(Digit::One);
+        grid1.get_cell_mut(CellCoords(Digit::Three, Digit::Two)).set_digit(Digit::One);
+        grid1.get_cell_mut(CellCoords(Digit::Three, Digit::Seven)).set_digit(Digit::One);
         if SHOW {
             println!("{}", grid1);
         }
@@ -139,8 +140,8 @@ mod tests {
         assert!(!grid1.is_valid());
 
         let mut grid2 = Grid::new();
-        grid2.get_cell_mut(Digit::Six, Digit::Five).set_digit(Digit::Four);
-        grid2.get_cell_mut(Digit::Nine, Digit::Five).set_digit(Digit::Four);
+        grid2.get_cell_mut(CellCoords(Digit::Six, Digit::Five)).set_digit(Digit::Four);
+        grid2.get_cell_mut(CellCoords(Digit::Nine, Digit::Five)).set_digit(Digit::Four);
         if SHOW {
             println!("{}", grid2);
         }
@@ -148,8 +149,8 @@ mod tests {
         assert!(!grid2.is_valid());
 
         let mut grid3 = Grid::new();
-        grid3.get_cell_mut(Digit::Seven, Digit::Seven).set_digit(Digit::Nine);
-        grid3.get_cell_mut(Digit::Nine, Digit::Eight).set_digit(Digit::Nine);
+        grid3.get_cell_mut(CellCoords(Digit::Seven, Digit::Seven)).set_digit(Digit::Nine);
+        grid3.get_cell_mut(CellCoords(Digit::Nine, Digit::Eight)).set_digit(Digit::Nine);
         if SHOW {
             println!("{}", grid3);
         }
@@ -160,95 +161,95 @@ mod tests {
     #[test]
     fn test_complete() {
         let mut grid = Grid::new();
-        grid.get_cell_mut(Digit::One, Digit::One).set_digit(Digit::Five);
-        grid.get_cell_mut(Digit::One, Digit::Two).set_digit(Digit::One);
-        grid.get_cell_mut(Digit::One, Digit::Three).set_digit(Digit::Six);
-        grid.get_cell_mut(Digit::One, Digit::Four).set_digit(Digit::Three);
-        grid.get_cell_mut(Digit::One, Digit::Five).set_digit(Digit::Eight);
-        grid.get_cell_mut(Digit::One, Digit::Six).set_digit(Digit::Four);
-        grid.get_cell_mut(Digit::One, Digit::Seven).set_digit(Digit::Two);
-        grid.get_cell_mut(Digit::One, Digit::Eight).set_digit(Digit::Seven);
-        grid.get_cell_mut(Digit::One, Digit::Nine).set_digit(Digit::Nine);
+        grid.get_cell_mut(CellCoords(Digit::One, Digit::One)).set_digit(Digit::Five);
+        grid.get_cell_mut(CellCoords(Digit::One, Digit::Two)).set_digit(Digit::One);
+        grid.get_cell_mut(CellCoords(Digit::One, Digit::Three)).set_digit(Digit::Six);
+        grid.get_cell_mut(CellCoords(Digit::One, Digit::Four)).set_digit(Digit::Three);
+        grid.get_cell_mut(CellCoords(Digit::One, Digit::Five)).set_digit(Digit::Eight);
+        grid.get_cell_mut(CellCoords(Digit::One, Digit::Six)).set_digit(Digit::Four);
+        grid.get_cell_mut(CellCoords(Digit::One, Digit::Seven)).set_digit(Digit::Two);
+        grid.get_cell_mut(CellCoords(Digit::One, Digit::Eight)).set_digit(Digit::Seven);
+        grid.get_cell_mut(CellCoords(Digit::One, Digit::Nine)).set_digit(Digit::Nine);
 
-        grid.get_cell_mut(Digit::Two, Digit::One).set_digit(Digit::Four);
-        grid.get_cell_mut(Digit::Two, Digit::Two).set_digit(Digit::Two);
-        grid.get_cell_mut(Digit::Two, Digit::Three).set_digit(Digit::Eight);
-        grid.get_cell_mut(Digit::Two, Digit::Four).set_digit(Digit::Five);
-        grid.get_cell_mut(Digit::Two, Digit::Five).set_digit(Digit::Nine);
-        grid.get_cell_mut(Digit::Two, Digit::Six).set_digit(Digit::Seven);
-        grid.get_cell_mut(Digit::Two, Digit::Seven).set_digit(Digit::One);
-        grid.get_cell_mut(Digit::Two, Digit::Eight).set_digit(Digit::Six);
-        grid.get_cell_mut(Digit::Two, Digit::Nine).set_digit(Digit::Three);
+        grid.get_cell_mut(CellCoords(Digit::Two, Digit::One)).set_digit(Digit::Four);
+        grid.get_cell_mut(CellCoords(Digit::Two, Digit::Two)).set_digit(Digit::Two);
+        grid.get_cell_mut(CellCoords(Digit::Two, Digit::Three)).set_digit(Digit::Eight);
+        grid.get_cell_mut(CellCoords(Digit::Two, Digit::Four)).set_digit(Digit::Five);
+        grid.get_cell_mut(CellCoords(Digit::Two, Digit::Five)).set_digit(Digit::Nine);
+        grid.get_cell_mut(CellCoords(Digit::Two, Digit::Six)).set_digit(Digit::Seven);
+        grid.get_cell_mut(CellCoords(Digit::Two, Digit::Seven)).set_digit(Digit::One);
+        grid.get_cell_mut(CellCoords(Digit::Two, Digit::Eight)).set_digit(Digit::Six);
+        grid.get_cell_mut(CellCoords(Digit::Two, Digit::Nine)).set_digit(Digit::Three);
 
-        grid.get_cell_mut(Digit::Three, Digit::One).set_digit(Digit::Nine);
-        grid.get_cell_mut(Digit::Three, Digit::Two).set_digit(Digit::Seven);
-        grid.get_cell_mut(Digit::Three, Digit::Three).set_digit(Digit::Three);
-        grid.get_cell_mut(Digit::Three, Digit::Four).set_digit(Digit::One);
-        grid.get_cell_mut(Digit::Three, Digit::Five).set_digit(Digit::Six);
-        grid.get_cell_mut(Digit::Three, Digit::Six).set_digit(Digit::Two);
-        grid.get_cell_mut(Digit::Three, Digit::Seven).set_digit(Digit::Five);
-        grid.get_cell_mut(Digit::Three, Digit::Eight).set_digit(Digit::Four);
-        grid.get_cell_mut(Digit::Three, Digit::Nine).set_digit(Digit::Eight);
+        grid.get_cell_mut(CellCoords(Digit::Three, Digit::One)).set_digit(Digit::Nine);
+        grid.get_cell_mut(CellCoords(Digit::Three, Digit::Two)).set_digit(Digit::Seven);
+        grid.get_cell_mut(CellCoords(Digit::Three, Digit::Three)).set_digit(Digit::Three);
+        grid.get_cell_mut(CellCoords(Digit::Three, Digit::Four)).set_digit(Digit::One);
+        grid.get_cell_mut(CellCoords(Digit::Three, Digit::Five)).set_digit(Digit::Six);
+        grid.get_cell_mut(CellCoords(Digit::Three, Digit::Six)).set_digit(Digit::Two);
+        grid.get_cell_mut(CellCoords(Digit::Three, Digit::Seven)).set_digit(Digit::Five);
+        grid.get_cell_mut(CellCoords(Digit::Three, Digit::Eight)).set_digit(Digit::Four);
+        grid.get_cell_mut(CellCoords(Digit::Three, Digit::Nine)).set_digit(Digit::Eight);
 
-        grid.get_cell_mut(Digit::Four, Digit::One).set_digit(Digit::One);
-        grid.get_cell_mut(Digit::Four, Digit::Two).set_digit(Digit::Nine);
-        grid.get_cell_mut(Digit::Four, Digit::Three).set_digit(Digit::Five);
-        grid.get_cell_mut(Digit::Four, Digit::Four).set_digit(Digit::Seven);
-        grid.get_cell_mut(Digit::Four, Digit::Five).set_digit(Digit::Two);
-        grid.get_cell_mut(Digit::Four, Digit::Six).set_digit(Digit::Six);
-        grid.get_cell_mut(Digit::Four, Digit::Seven).set_digit(Digit::Three);
-        grid.get_cell_mut(Digit::Four, Digit::Eight).set_digit(Digit::Eight);
-        grid.get_cell_mut(Digit::Four, Digit::Nine).set_digit(Digit::Four);
+        grid.get_cell_mut(CellCoords(Digit::Four, Digit::One)).set_digit(Digit::One);
+        grid.get_cell_mut(CellCoords(Digit::Four, Digit::Two)).set_digit(Digit::Nine);
+        grid.get_cell_mut(CellCoords(Digit::Four, Digit::Three)).set_digit(Digit::Five);
+        grid.get_cell_mut(CellCoords(Digit::Four, Digit::Four)).set_digit(Digit::Seven);
+        grid.get_cell_mut(CellCoords(Digit::Four, Digit::Five)).set_digit(Digit::Two);
+        grid.get_cell_mut(CellCoords(Digit::Four, Digit::Six)).set_digit(Digit::Six);
+        grid.get_cell_mut(CellCoords(Digit::Four, Digit::Seven)).set_digit(Digit::Three);
+        grid.get_cell_mut(CellCoords(Digit::Four, Digit::Eight)).set_digit(Digit::Eight);
+        grid.get_cell_mut(CellCoords(Digit::Four, Digit::Nine)).set_digit(Digit::Four);
 
-        grid.get_cell_mut(Digit::Five, Digit::One).set_digit(Digit::Six);
-        grid.get_cell_mut(Digit::Five, Digit::Two).set_digit(Digit::Three);
-        grid.get_cell_mut(Digit::Five, Digit::Three).set_digit(Digit::Seven);
-        grid.get_cell_mut(Digit::Five, Digit::Four).set_digit(Digit::Eight);
-        grid.get_cell_mut(Digit::Five, Digit::Five).set_digit(Digit::Four);
-        grid.get_cell_mut(Digit::Five, Digit::Six).set_digit(Digit::One);
-        grid.get_cell_mut(Digit::Five, Digit::Seven).set_digit(Digit::Nine);
-        grid.get_cell_mut(Digit::Five, Digit::Eight).set_digit(Digit::Five);
-        grid.get_cell_mut(Digit::Five, Digit::Nine).set_digit(Digit::Two);
+        grid.get_cell_mut(CellCoords(Digit::Five, Digit::One)).set_digit(Digit::Six);
+        grid.get_cell_mut(CellCoords(Digit::Five, Digit::Two)).set_digit(Digit::Three);
+        grid.get_cell_mut(CellCoords(Digit::Five, Digit::Three)).set_digit(Digit::Seven);
+        grid.get_cell_mut(CellCoords(Digit::Five, Digit::Four)).set_digit(Digit::Eight);
+        grid.get_cell_mut(CellCoords(Digit::Five, Digit::Five)).set_digit(Digit::Four);
+        grid.get_cell_mut(CellCoords(Digit::Five, Digit::Six)).set_digit(Digit::One);
+        grid.get_cell_mut(CellCoords(Digit::Five, Digit::Seven)).set_digit(Digit::Nine);
+        grid.get_cell_mut(CellCoords(Digit::Five, Digit::Eight)).set_digit(Digit::Five);
+        grid.get_cell_mut(CellCoords(Digit::Five, Digit::Nine)).set_digit(Digit::Two);
 
-        grid.get_cell_mut(Digit::Six, Digit::One).set_digit(Digit::Two);
-        grid.get_cell_mut(Digit::Six, Digit::Two).set_digit(Digit::Eight);
-        grid.get_cell_mut(Digit::Six, Digit::Three).set_digit(Digit::Four);
-        grid.get_cell_mut(Digit::Six, Digit::Four).set_digit(Digit::Nine);
-        grid.get_cell_mut(Digit::Six, Digit::Five).set_digit(Digit::Five);
-        grid.get_cell_mut(Digit::Six, Digit::Six).set_digit(Digit::Three);
-        grid.get_cell_mut(Digit::Six, Digit::Seven).set_digit(Digit::Seven);
-        grid.get_cell_mut(Digit::Six, Digit::Eight).set_digit(Digit::One);
-        grid.get_cell_mut(Digit::Six, Digit::Nine).set_digit(Digit::Six);
+        grid.get_cell_mut(CellCoords(Digit::Six, Digit::One)).set_digit(Digit::Two);
+        grid.get_cell_mut(CellCoords(Digit::Six, Digit::Two)).set_digit(Digit::Eight);
+        grid.get_cell_mut(CellCoords(Digit::Six, Digit::Three)).set_digit(Digit::Four);
+        grid.get_cell_mut(CellCoords(Digit::Six, Digit::Four)).set_digit(Digit::Nine);
+        grid.get_cell_mut(CellCoords(Digit::Six, Digit::Five)).set_digit(Digit::Five);
+        grid.get_cell_mut(CellCoords(Digit::Six, Digit::Six)).set_digit(Digit::Three);
+        grid.get_cell_mut(CellCoords(Digit::Six, Digit::Seven)).set_digit(Digit::Seven);
+        grid.get_cell_mut(CellCoords(Digit::Six, Digit::Eight)).set_digit(Digit::One);
+        grid.get_cell_mut(CellCoords(Digit::Six, Digit::Nine)).set_digit(Digit::Six);
 
-        grid.get_cell_mut(Digit::Seven, Digit::One).set_digit(Digit::Eight);
-        grid.get_cell_mut(Digit::Seven, Digit::Two).set_digit(Digit::Five);
-        grid.get_cell_mut(Digit::Seven, Digit::Three).set_digit(Digit::Two);
-        grid.get_cell_mut(Digit::Seven, Digit::Four).set_digit(Digit::Four);
-        grid.get_cell_mut(Digit::Seven, Digit::Five).set_digit(Digit::Seven);
-        grid.get_cell_mut(Digit::Seven, Digit::Six).set_digit(Digit::Nine);
-        grid.get_cell_mut(Digit::Seven, Digit::Seven).set_digit(Digit::Six);
-        grid.get_cell_mut(Digit::Seven, Digit::Eight).set_digit(Digit::Three);
-        grid.get_cell_mut(Digit::Seven, Digit::Nine).set_digit(Digit::One);
+        grid.get_cell_mut(CellCoords(Digit::Seven, Digit::One)).set_digit(Digit::Eight);
+        grid.get_cell_mut(CellCoords(Digit::Seven, Digit::Two)).set_digit(Digit::Five);
+        grid.get_cell_mut(CellCoords(Digit::Seven, Digit::Three)).set_digit(Digit::Two);
+        grid.get_cell_mut(CellCoords(Digit::Seven, Digit::Four)).set_digit(Digit::Four);
+        grid.get_cell_mut(CellCoords(Digit::Seven, Digit::Five)).set_digit(Digit::Seven);
+        grid.get_cell_mut(CellCoords(Digit::Seven, Digit::Six)).set_digit(Digit::Nine);
+        grid.get_cell_mut(CellCoords(Digit::Seven, Digit::Seven)).set_digit(Digit::Six);
+        grid.get_cell_mut(CellCoords(Digit::Seven, Digit::Eight)).set_digit(Digit::Three);
+        grid.get_cell_mut(CellCoords(Digit::Seven, Digit::Nine)).set_digit(Digit::One);
 
-        grid.get_cell_mut(Digit::Eight, Digit::One).set_digit(Digit::Seven);
-        grid.get_cell_mut(Digit::Eight, Digit::Two).set_digit(Digit::Six);
-        grid.get_cell_mut(Digit::Eight, Digit::Three).set_digit(Digit::One);
-        grid.get_cell_mut(Digit::Eight, Digit::Four).set_digit(Digit::Two);
-        grid.get_cell_mut(Digit::Eight, Digit::Five).set_digit(Digit::Three);
-        grid.get_cell_mut(Digit::Eight, Digit::Six).set_digit(Digit::Eight);
-        grid.get_cell_mut(Digit::Eight, Digit::Seven).set_digit(Digit::Four);
-        grid.get_cell_mut(Digit::Eight, Digit::Eight).set_digit(Digit::Nine);
-        grid.get_cell_mut(Digit::Eight, Digit::Nine).set_digit(Digit::Five);
+        grid.get_cell_mut(CellCoords(Digit::Eight, Digit::One)).set_digit(Digit::Seven);
+        grid.get_cell_mut(CellCoords(Digit::Eight, Digit::Two)).set_digit(Digit::Six);
+        grid.get_cell_mut(CellCoords(Digit::Eight, Digit::Three)).set_digit(Digit::One);
+        grid.get_cell_mut(CellCoords(Digit::Eight, Digit::Four)).set_digit(Digit::Two);
+        grid.get_cell_mut(CellCoords(Digit::Eight, Digit::Five)).set_digit(Digit::Three);
+        grid.get_cell_mut(CellCoords(Digit::Eight, Digit::Six)).set_digit(Digit::Eight);
+        grid.get_cell_mut(CellCoords(Digit::Eight, Digit::Seven)).set_digit(Digit::Four);
+        grid.get_cell_mut(CellCoords(Digit::Eight, Digit::Eight)).set_digit(Digit::Nine);
+        grid.get_cell_mut(CellCoords(Digit::Eight, Digit::Nine)).set_digit(Digit::Five);
 
-        grid.get_cell_mut(Digit::Nine, Digit::One).set_digit(Digit::Three);
-        grid.get_cell_mut(Digit::Nine, Digit::Two).set_digit(Digit::Four);
-        grid.get_cell_mut(Digit::Nine, Digit::Three).set_digit(Digit::Nine);
-        grid.get_cell_mut(Digit::Nine, Digit::Four).set_digit(Digit::Six);
-        grid.get_cell_mut(Digit::Nine, Digit::Five).set_digit(Digit::One);
-        grid.get_cell_mut(Digit::Nine, Digit::Six).set_digit(Digit::Five);
-        grid.get_cell_mut(Digit::Nine, Digit::Seven).set_digit(Digit::Eight);
-        grid.get_cell_mut(Digit::Nine, Digit::Eight).set_digit(Digit::Two);
-        grid.get_cell_mut(Digit::Nine, Digit::Nine).set_digit(Digit::Seven);
+        grid.get_cell_mut(CellCoords(Digit::Nine, Digit::One)).set_digit(Digit::Three);
+        grid.get_cell_mut(CellCoords(Digit::Nine, Digit::Two)).set_digit(Digit::Four);
+        grid.get_cell_mut(CellCoords(Digit::Nine, Digit::Three)).set_digit(Digit::Nine);
+        grid.get_cell_mut(CellCoords(Digit::Nine, Digit::Four)).set_digit(Digit::Six);
+        grid.get_cell_mut(CellCoords(Digit::Nine, Digit::Five)).set_digit(Digit::One);
+        grid.get_cell_mut(CellCoords(Digit::Nine, Digit::Six)).set_digit(Digit::Five);
+        grid.get_cell_mut(CellCoords(Digit::Nine, Digit::Seven)).set_digit(Digit::Eight);
+        grid.get_cell_mut(CellCoords(Digit::Nine, Digit::Eight)).set_digit(Digit::Two);
+        grid.get_cell_mut(CellCoords(Digit::Nine, Digit::Nine)).set_digit(Digit::Seven);
 
         if SHOW {
             println!("{}", grid);
@@ -256,7 +257,7 @@ mod tests {
         assert!(grid.is_complete());
 
         let mut bad_grid = grid.clone();
-        bad_grid.get_cell_mut(Digit::Nine, Digit::Nine).set_digit(Digit::One);
+        bad_grid.get_cell_mut(CellCoords(Digit::Nine, Digit::Nine)).set_digit(Digit::One);
         assert!(bad_grid.is_fully_marked());
         assert!(!bad_grid.is_valid());
     }
