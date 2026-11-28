@@ -1,4 +1,4 @@
-
+use crate::bit_set::IterHelp;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Digit {
@@ -14,7 +14,7 @@ pub enum Digit {
 }
 
 impl Digit {
-    pub fn number(self) -> u8 {
+    pub fn number(&self) -> u8 {
         match self {
             Self::One => 1,
             Self::Two => 2,
@@ -31,22 +31,31 @@ impl Digit {
     pub fn iterator() -> impl Iterator<Item = Digit> {
         [Digit::One, Digit::Two, Digit::Three, Digit::Four, Digit::Five, Digit::Six, Digit::Seven, Digit::Eight, Digit::Nine].iter().copied()
     }
-
-    pub fn get_box_num(row: Digit, column: Digit) -> Self {
-        match (row.into(), column.into()) {
-            (Entropy::Low, Entropy::Low) => Digit::One,
-            (Entropy::Low, Entropy::Middle) => Digit::Two,
-            (Entropy::Low, Entropy::High) => Digit::Three,
-            (Entropy::Middle, Entropy::Low) => Digit::Four,
-            (Entropy::Middle, Entropy::Middle) => Digit::Five,
-            (Entropy::Middle, Entropy::High) => Digit::Six,
-            (Entropy::High, Entropy::Low) => Digit::Seven,
-            (Entropy::High, Entropy::Middle) => Digit::Eight,
-            (Entropy::High, Entropy::High) => Digit::Nine,
-        }
-    }
 }
 
+impl IterHelp for Digit {
+    fn next(&self) -> Self {
+        match self {
+            Digit::One => Digit::Two,
+            Digit::Two => Digit::Three,
+            Digit::Three => Digit::Four,
+            Digit::Four => Digit::Five,
+            Digit::Five => Digit::Six,
+            Digit::Six => Digit::Seven,
+            Digit::Seven => Digit::Eight,
+            Digit::Eight => Digit::Nine,
+            Digit::Nine => Digit::One,
+        }
+    }
+
+    fn first() -> Self {
+        Digit::One
+    }
+
+    fn last() -> Self {
+        Digit::Nine
+    }
+}
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Entropy {

@@ -1,3 +1,4 @@
+use crate::bit_set::BitSet;
 use crate::digit::Digit;
 use crate::digit_set::DigitSet;
 
@@ -12,7 +13,7 @@ impl Cell {
     pub fn new() -> Self {
         Self {
             digit: None,
-            possibilities: DigitSet::new(),
+            possibilities: DigitSet::full(),
         }
     }
 
@@ -22,9 +23,7 @@ impl Cell {
 
     pub fn set_digit(&mut self, digit: Digit) {
         self.digit = Some(digit);
-        let mut ds = DigitSet::empty();
-        ds.insert(digit);
-        self.possibilities = ds;
+        self.possibilities = DigitSet::single(digit);
     }
 
     pub fn get_possibilities(&self) -> &DigitSet {
