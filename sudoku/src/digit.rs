@@ -1,6 +1,6 @@
 use crate::bit_set::IterHelp;
 
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
 pub enum Digit {
     One,
     Two,

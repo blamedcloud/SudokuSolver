@@ -108,7 +108,7 @@ mod tests {
     use crate::digit::Digit;
     use crate::grid::Grid;
 
-    static SHOW: bool = true;
+    static SHOW: bool = false;
 
     #[test]
     fn test_get_index() {

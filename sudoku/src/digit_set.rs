@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+use std::collections::BTreeSet;
 use crate::bit_set::{BitSet, BitSetIter};
 use crate::digit::Digit;
 
@@ -24,7 +26,60 @@ impl DigitSet {
         digits.insert(digit);
         digits
     }
+
+    pub fn digit_sum(&self) -> u8 {
+        let mut total = 0;
+        for digit in self.into_iter() {
+            total += digit.number();
+        }
+        total
+    }
+
+    pub fn subsets_sum_to(&self, sum: u8) -> BTreeSet<DigitSet> {
+        let digit_sum = self.digit_sum();
+        if digit_sum < sum {
+            return BTreeSet::new();
+        } else if digit_sum == sum {
+            let mut subsets = BTreeSet::new();
+            subsets.insert(self.clone());
+            return subsets;
+        }
+        // digit_sum > sum
+        let mut subsets = BTreeSet::new();
+        for digit in self.into_iter() {
+            if digit_sum - digit.number() >= sum {
+                let mut subset = self.clone();
+                subset.remove(digit);
+                let reduced_subsets = subset.subsets_sum_to(sum);
+                subsets.extend(reduced_subsets);
+            }
+        }
+        subsets
+    }
 }
+
+impl PartialOrd for DigitSet {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        let size_cmp = self.size().cmp(&other.size());
+        if size_cmp == Ordering::Equal {
+            Some(self.get_data().cmp(&other.get_data()))
+        } else {
+            Some(size_cmp)
+        }
+    }
+}
+
+impl Ord for DigitSet {
+    fn cmp(&self, other: &Self) -> Ordering {
+        let size_cmp = self.size().cmp(&other.size());
+        if size_cmp == Ordering::Equal {
+            self.get_data().cmp(&other.get_data())
+        } else {
+            size_cmp
+        }
+    }
+}
+
 
 impl BitSet<Digit, u16> for DigitSet {
     fn new() -> Self {
@@ -34,10 +89,11 @@ impl BitSet<Digit, u16> for DigitSet {
         }
     }
 
-    fn from(data: u16) -> Self {
+    fn from_data(data: u16) -> Self {
+        let new_data = data & FULL_DIGIT_SET;
         DigitSet {
-            data,
-            len: data.count_ones() as u8,
+            data: new_data,
+            len: new_data.count_ones() as u8,
         }
     }
 
@@ -102,6 +158,37 @@ mod tests {
         let empty = DigitSet::new();
         assert_eq!(empty.get_data(), 0);
         assert_eq!(empty.size(), 0);
+    }
+
+    #[test]
+    fn test_from_data() {
+        let ds = DigitSet::from_data(FULL_DIGIT_SET);
+        assert_eq!(ds.get_data(), FULL_DIGIT_SET);
+        assert_eq!(ds.size(), 9);
+
+        let ds = DigitSet::from_data(1025);
+        assert_eq!(ds.get_data(), 0);
+        assert_eq!(ds.size(), 0);
+
+        let ds = DigitSet::from_data(2047);
+        assert_eq!(ds.get_data(), FULL_DIGIT_SET);
+        assert_eq!(ds.size(), 9);
+
+        let ds = DigitSet::from_data(2049);
+        assert_eq!(ds.get_data(), 0);
+        assert_eq!(ds.size(), 0);
+
+        let ds = DigitSet::from_data(146);
+        assert_eq!(ds.get_data(), 146);
+        assert_eq!(ds.size(), 3);
+        assert!(ds.contains(Digit::One));
+        assert!(ds.contains(Digit::Four));
+        assert!(ds.contains(Digit::Seven));
+
+        let ds2 = DigitSet::from_data(2194);
+        assert_eq!(ds.get_data(), 146);
+        assert_eq!(ds.size(), 3);
+        assert_eq!(ds, ds2);
     }
 
     #[test]
@@ -253,5 +340,63 @@ mod tests {
 
         let digit = iter.next();
         assert!(digit.is_none());
+    }
+
+    #[test]
+    fn test_digit_sum() {
+        let full = DigitSet::full();
+        assert_eq!(full.digit_sum(), 45);
+
+        let ds147 = DigitSet::from_data(146);
+        assert_eq!(ds147.digit_sum(), 12);
+    }
+
+    #[test]
+    fn test_digit_subset_sum() {
+        let full = DigitSet::full();
+        let sums_to_10 = full.subsets_sum_to(10);
+        assert_eq!(sums_to_10.len(), 9);
+
+        let ds19 = DigitSet::from_data(514);
+        assert!(sums_to_10.contains(&ds19));
+        let ds28 = DigitSet::from_data(260);
+        assert!(sums_to_10.contains(&ds28));
+        let ds37 = DigitSet::from_data(136);
+        assert!(sums_to_10.contains(&ds37));
+        let ds46 = DigitSet::from_data(80);
+        assert!(sums_to_10.contains(&ds46));
+
+        let ds127 = DigitSet::from_data(134);
+        assert!(sums_to_10.contains(&ds127));
+        let ds136 = DigitSet::from_data(74);
+        assert!(sums_to_10.contains(&ds136));
+        let ds145 = DigitSet::from_data(50);
+        assert!(sums_to_10.contains(&ds145));
+        let ds235 = DigitSet::from_data(44);
+        assert!(sums_to_10.contains(&ds235));
+
+        let ds1234 = DigitSet::from_data(30);
+        assert!(sums_to_10.contains(&ds1234));
+
+        let ds_no19 = DigitSet::from_data(FULL_DIGIT_SET - 514);
+        assert_eq!(ds_no19.size(), 7);
+        assert_eq!(ds_no19.digit_sum(), 35);
+
+        let sums_to_22 = ds_no19.subsets_sum_to(22);
+        assert_eq!(sums_to_22.len(), 6);
+
+        let ds8752 = DigitSet::from_data(420);
+        assert!(sums_to_22.contains(&ds8752));
+        let ds8743 = DigitSet::from_data(408);
+        assert!(sums_to_22.contains(&ds8743));
+        let ds8653 = DigitSet::from_data(360);
+        assert!(sums_to_22.contains(&ds8653));
+        let ds7654 = DigitSet::from_data(240);
+        assert!(sums_to_22.contains(&ds7654));
+
+        let ds85432 = DigitSet::from_data(316);
+        assert!(sums_to_22.contains(&ds85432));
+        let ds76432 = DigitSet::from_data(220);
+        assert!(sums_to_22.contains(&ds76432));
     }
 }

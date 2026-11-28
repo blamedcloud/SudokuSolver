@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use crate::bit_set::{BitSet, BitSetIter, IterHelp};
 use crate::digit::{Digit, Entropy, Mod3};
 
@@ -7,11 +8,19 @@ pub struct CellSet {
     len: u8,
 }
 
-const ROW1_DATA: u128 = 511;
+const ROW1_DATA: u128 = (1<<9)-1; //511
 const COL1_DATA: u128 = 1 + (1<<9) + (1<<18) + (1<<27) + (1<<36) + (1<<45) + (1<<54) + (1<<63) + (1<<72);
 const BOX1_DATA: u128 = 1 + (1<<1) + (1<<2) + (1<<9) + (1<<10) + (1<<11) + (1<<18) + (1<<19) + (1<<20);
+const FULL_GRID_DATA: u128 = COL1_DATA * ROW1_DATA;
 
 impl CellSet {
+
+    pub fn full() -> Self {
+        Self {
+            data: FULL_GRID_DATA,
+            len: 81,
+        }
+    }
 
     pub fn new_row(row: Digit) -> Self {
         let offset = 9*(row.number() as u128 - 1);
@@ -60,6 +69,28 @@ impl CellSet {
     }
 }
 
+impl PartialOrd for CellSet {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        let size_cmp = self.size().cmp(&other.size());
+        if size_cmp == Ordering::Equal {
+            Some(self.get_data().cmp(&other.get_data()))
+        } else {
+            Some(size_cmp)
+        }
+    }
+}
+
+impl Ord for CellSet {
+    fn cmp(&self, other: &Self) -> Ordering {
+        let size_cmp = self.size().cmp(&other.size());
+        if size_cmp == Ordering::Equal {
+            self.get_data().cmp(&other.get_data())
+        } else {
+            size_cmp
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub struct CellCoords(pub Digit, pub Digit);
 
@@ -95,6 +126,28 @@ impl CellCoords {
     }
 }
 
+impl PartialOrd for CellCoords {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        let row_cmp = self.row().cmp(&other.row());
+        if row_cmp == Ordering::Equal {
+            Some(self.column().cmp(&other.column()))
+        } else {
+            Some(row_cmp)
+        }
+    }
+}
+
+impl Ord for CellCoords {
+    fn cmp(&self, other: &Self) -> Ordering {
+        let row_cmp = self.row().cmp(&other.row());
+        if row_cmp == Ordering::Equal {
+            self.column().cmp(&other.column())
+        } else {
+            row_cmp
+        }
+    }
+}
+
 impl IterHelp for CellCoords {
     fn next(&self) -> Self {
         if self.column() == Digit::last() {
@@ -121,10 +174,11 @@ impl BitSet<CellCoords, u128> for CellSet {
         }
     }
 
-    fn from(data: u128) -> Self {
+    fn from_data(data: u128) -> Self {
+        let new_data = data & FULL_GRID_DATA;
         Self {
-            data,
-            len: data.count_ones() as u8,
+            data: new_data,
+            len: new_data.count_ones() as u8,
         }
     }
 
@@ -178,12 +232,25 @@ impl IntoIterator for CellSet {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use crate::bit_set::BitSet;
-    use crate::cell_set::{CellSet, COL1_DATA, ROW1_DATA, BOX1_DATA, CellCoords};
+    use crate::cell_set::{CellSet, COL1_DATA, ROW1_DATA, BOX1_DATA, CellCoords, FULL_GRID_DATA};
     use crate::digit::Digit;
 
     #[test]
     fn test_constructors() {
+        let full = CellSet::full();
+        assert_eq!(full.get_data(), FULL_GRID_DATA);
+        assert_eq!(full.size(), 81);
+        assert_eq!(full.get_data().count_ones(), 81);
+        assert_eq!(FULL_GRID_DATA, (1<<81)-1);
+        assert_eq!(((1<<81)-1)/511, COL1_DATA);
+        let mut coords: BTreeSet<CellCoords> = BTreeSet::new();
+        for coord in full.into_iter() {
+            coords.insert(coord);
+        }
+        assert_eq!(coords.len(), 81);
+
         let cs = CellSet::new();
         assert_eq!(cs.get_data(), 0);
         assert_eq!(cs.size(), 0);
