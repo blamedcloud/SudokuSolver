@@ -7,7 +7,7 @@ where
     T: Copy {
 
     fn new() -> Self;
-    fn from(data: T) -> Self;
+    fn from_data(data: T) -> Self;
 
     fn get_data(&self) -> T;
     fn size(&self) -> u8;
@@ -24,14 +24,14 @@ where
     where T: Copy + BitOr<Output = T>, Self: Sized
     {
         let data = left.get_data() | right.get_data();
-        Self::from(data)
+        Self::from_data(data)
     }
 
     fn intersection(left: &Self, right: &Self) -> Self
     where T: Copy + BitAnd<Output = T>, Self: Sized
     {
         let data = left.get_data() & right.get_data();
-        Self::from(data)
+        Self::from_data(data)
     }
 
     // gives the cells that are only in (left, right)
