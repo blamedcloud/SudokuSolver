@@ -4,59 +4,11 @@ use sudoku::cell_set::{CellCoords, CellSet};
 use sudoku::digit::Digit;
 use sudoku::digit_set::DigitSet;
 use sudoku::grid::Grid;
-use crate::solve_error::{ParseError, SolveError};
-use crate::solve_error::SolveError::InputError;
+use crate::given_digit::GivenDigit;
+use crate::solve_error::SolveError;
 use crate::solve_event::SolveEvent;
 use crate::solve_strategy::{try_solve, StrategyManager};
 
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub struct GivenDigit {
-    row: Digit,
-    col: Digit,
-    digit: Digit,
-}
-
-impl GivenDigit {
-    pub fn new(row: Digit, col: Digit, digit: Digit) -> Self {
-        Self { row, col, digit }
-    }
-}
-
-pub fn parse_givens(input: &str) -> Result<Vec<GivenDigit>, SolveError> {
-    let mut givens = Vec::new();
-    let lines: Vec<&str> = input.split(';').collect();
-    if lines.len() != 9 {
-        return Err(InputError(ParseError::RowNumError(lines.len())));
-    }
-    for (i, row) in Digit::iterator().enumerate() {
-        let line = lines[i];
-        if line.len() != 9 {
-            return Err(InputError(ParseError::RowSizeError(row, line.len())));
-        }
-        for (j, col) in Digit::iterator().enumerate() {
-            let char = line.chars().nth(j);
-            if char.is_none() {
-                return Err(InputError(ParseError::CellError(CellCoords(row, col), None)));
-            } else {
-                let char = char.unwrap();
-                match char {
-                    '0' => {},
-                    '1' => givens.push(GivenDigit::new(row, col, Digit::One)),
-                    '2' => givens.push(GivenDigit::new(row, col, Digit::Two)),
-                    '3' => givens.push(GivenDigit::new(row, col, Digit::Three)),
-                    '4' => givens.push(GivenDigit::new(row, col, Digit::Four)),
-                    '5' => givens.push(GivenDigit::new(row, col, Digit::Five)),
-                    '6' => givens.push(GivenDigit::new(row, col, Digit::Six)),
-                    '7' => givens.push(GivenDigit::new(row, col, Digit::Seven)),
-                    '8' => givens.push(GivenDigit::new(row, col, Digit::Eight)),
-                    '9' => givens.push(GivenDigit::new(row, col, Digit::Nine)),
-                    _ => return Err(InputError(ParseError::CellError(CellCoords(row, col), Some(char)))),
-                }
-            }
-        }
-    }
-    Ok(givens)
-}
 
 pub struct Solver {
     given_digits: Vec<GivenDigit>,
@@ -170,8 +122,12 @@ impl Solver {
         }
     }
 
-    //TODO: consider peeking the heap to check if the topmost event is a RemovePossibilities for the same cell.
-    fn handle_remove_possibilities(&self, coords: CellCoords, digits: DigitSet, grid: &mut Grid, heap: &mut BinaryHeap<SolveEvent>) -> Result<(), SolveError> {
+    fn handle_remove_possibilities(&self, coords: CellCoords, mut digits: DigitSet, grid: &mut Grid, heap: &mut BinaryHeap<SolveEvent>) -> Result<(), SolveError> {
+        // if the top of the heap is a RemovePossibilities event for the same coordinates, then consolidate them.
+        while let Some(SolveEvent::RemovePossibilities(peek_coords, peek_digits)) = heap.peek() && coords == *peek_coords {
+            digits.insert_all(peek_digits);
+            heap.pop();
+        }
         grid.get_cell_mut(coords).remove_possibilities(digits);
         let possibilities = grid.get_cell(coords).get_possibilities();
         if possibilities.size() == 0 {
@@ -187,29 +143,11 @@ impl Solver {
 #[cfg(test)]
 mod tests {
     use sudoku::cell_set::CellCoords;
-    use sudoku::digit::Digit;
     use sudoku::grid::Grid;
+    use crate::given_digit::parse_givens;
     use crate::solve_strategy::{SolveStrategy, StrategyManager};
-    use crate::solver::{parse_givens, Solver, GivenDigit};
+    use crate::solver::Solver;
 
-    #[test]
-    fn test_parse_givens() {
-        let string = "100000000;020000000;003000000;000400000;000050000;000006000;000000700;000000080;000000009";
-        let mut expected_givens = Vec::new();
-        expected_givens.push(GivenDigit::new(Digit::One, Digit::One, Digit::One));
-        expected_givens.push(GivenDigit::new(Digit::Two, Digit::Two, Digit::Two));
-        expected_givens.push(GivenDigit::new(Digit::Three, Digit::Three, Digit::Three));
-        expected_givens.push(GivenDigit::new(Digit::Four, Digit::Four, Digit::Four));
-        expected_givens.push(GivenDigit::new(Digit::Five, Digit::Five, Digit::Five));
-        expected_givens.push(GivenDigit::new(Digit::Six, Digit::Six, Digit::Six));
-        expected_givens.push(GivenDigit::new(Digit::Seven, Digit::Seven, Digit::Seven));
-        expected_givens.push(GivenDigit::new(Digit::Eight, Digit::Eight, Digit::Eight));
-        expected_givens.push(GivenDigit::new(Digit::Nine, Digit::Nine, Digit::Nine));
-
-        let givens = parse_givens(string);
-        assert!(givens.is_ok());
-        assert_eq!(expected_givens, givens.unwrap());
-    }
 
     fn test_classic(input: &str, sm: Option<StrategyManager>, show: bool) -> Grid {
         let givens = parse_givens(input);
