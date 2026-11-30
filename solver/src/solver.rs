@@ -151,6 +151,7 @@ impl Solver {
         }
     }
 
+    //TODO: consider peeking the heap to check if the topmost event is a RemovePossibilities for the same cell.
     fn handle_remove_possibilities(&self, coords: CellCoords, digits: DigitSet, grid: &mut Grid, heap: &mut BinaryHeap<SolveEvent>) -> Result<(), SolveError> {
         grid.get_cell_mut(coords).remove_possibilities(digits);
         let possibilities = grid.get_cell(coords).get_possibilities();
@@ -246,6 +247,11 @@ mod tests {
 
     #[test]
     fn test_hard2() {
-        test_classic("000406070;107000800;090008010;304907006;000000000;200801304;050600030;002000407;040502000", true);
+        test_classic("000406070;107000800;090008010;304907006;000000000;200801304;050600030;002000407;040502000", false);
+    }
+
+    #[test]
+    fn test_harder1() {
+        test_classic("030800400;908070000;200403000;000200700;400010005;002004000;000701008;000050209;001006030", false);
     }
 }
