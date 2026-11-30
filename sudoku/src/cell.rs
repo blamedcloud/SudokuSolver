@@ -26,6 +26,10 @@ impl Cell {
         self.possibilities = DigitSet::single(digit);
     }
 
+    pub fn has_digit(&self) -> bool {
+        self.digit.is_some()
+    }
+
     pub fn get_possibilities(&self) -> &DigitSet {
         &self.possibilities
     }
