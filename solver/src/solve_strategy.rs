@@ -1,4 +1,4 @@
-use std::collections::BinaryHeap;
+use std::collections::{BTreeSet, BinaryHeap};
 use sudoku::bit_set::BitSet;
 use sudoku::cell_set::CellSet;
 use sudoku::digit::Digit;
@@ -19,13 +19,69 @@ pub enum SolveStrategy {
 }
 
 impl SolveStrategy {
-    pub fn iterator() -> impl Iterator<Item = SolveStrategy> {
+    pub fn default_iterator() -> impl Iterator<Item = SolveStrategy> {
         [SolveStrategy::CheckOnlyPlacement, SolveStrategy::CheckGroupIntersection].iter().copied()
+    }
+
+    pub fn full_strategy_list() -> Vec<SolveStrategy> {
+        vec![SolveStrategy::CheckOnlyPlacement, SolveStrategy::CheckGroupIntersection]
+    }
+}
+
+pub struct StrategyManager {
+    strategy_vec: Option<Vec<SolveStrategy>>,
+    strategy_set: Option<BTreeSet<SolveStrategy>>,
+}
+
+impl StrategyManager {
+    pub fn new() -> Self {
+        Self {
+            strategy_vec: None,
+            strategy_set: None,
+        }
+    }
+
+    pub fn empty() -> Self {
+        Self {
+            strategy_vec: Some(Vec::new()),
+            strategy_set: Some(BTreeSet::new()),
+        }
+    }
+
+    pub fn singleton(strategy: SolveStrategy) -> Self {
+        let strategy_vec = Some(vec![strategy]);
+        let mut strategy_set = Some(BTreeSet::new());
+        strategy_set.as_mut().unwrap().insert(strategy);
+        Self {
+            strategy_vec,
+            strategy_set,
+        }
+    }
+
+    pub fn add_strategy(&mut self, strategy: SolveStrategy) {
+        if self.strategy_set.is_none() {
+            self.strategy_vec = Some(vec![strategy]);
+            self.strategy_set = Some(BTreeSet::new());
+            self.strategy_set.as_mut().unwrap().insert(strategy);
+        } else {
+            if !self.strategy_set.as_ref().unwrap().contains(&strategy) {
+                self.strategy_vec.as_mut().unwrap().push(strategy);
+                self.strategy_set.as_mut().unwrap().insert(strategy);
+            }
+        }
+    }
+
+    pub fn get_strategy_iter(&self) -> impl Iterator<Item = SolveStrategy> {
+        if let Some(vec) = &self.strategy_vec {
+            vec.clone().into_iter()
+        } else {
+            SolveStrategy::full_strategy_list().into_iter()
+        }
     }
 }
 
 pub fn try_solve(solver: &Solver, grid: &Grid) -> Result<BinaryHeap<SolveEvent>, SolveError> {
-    for strategy in SolveStrategy::iterator() {
+    for strategy in solver.get_strategy_manager().get_strategy_iter() {
         match strategy {
             SolveStrategy::CheckOnlyPlacement => {
                 let heap = try_check_only_placement(solver, grid)?;

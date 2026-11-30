@@ -7,7 +7,7 @@ use sudoku::grid::Grid;
 use crate::solve_error::{ParseError, SolveError};
 use crate::solve_error::SolveError::InputError;
 use crate::solve_event::SolveEvent;
-use crate::solve_strategy::try_solve;
+use crate::solve_strategy::{try_solve, StrategyManager};
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub struct GivenDigit {
@@ -60,21 +60,35 @@ pub fn parse_givens(input: &str) -> Result<Vec<GivenDigit>, SolveError> {
 
 pub struct Solver {
     given_digits: Vec<GivenDigit>,
+    strategy_manager: StrategyManager,
 }
 
 impl Solver {
     pub fn new() -> Self {
         Self {
             given_digits: Vec::new(),
+            strategy_manager: StrategyManager::new(),
         }
     }
 
-    pub fn from_givens(given_digits: Vec<GivenDigit>) -> Self {
-        Self { given_digits }
+    pub fn from_givens(given_digits: Vec<GivenDigit>) -> Self
+    {
+        Self {
+            given_digits,
+            strategy_manager: StrategyManager::new(),
+        }
     }
 
     pub fn add_given(&mut self, digit: GivenDigit) {
         self.given_digits.push(digit);
+    }
+
+    pub fn set_strategy_manager(&mut self, strategy_manager: StrategyManager) {
+        self.strategy_manager = strategy_manager;
+    }
+
+    pub fn get_strategy_manager(&self) -> &StrategyManager {
+        &self.strategy_manager
     }
 
     // returns a CellSet containing all cells that the given cell sees.
@@ -91,15 +105,10 @@ impl Solver {
 
     pub fn solve(&self) -> Result<Grid, SolveError> {
         let mut grid = Grid::new();
-        let mut event_heap = BinaryHeap::new();
         // first, add all given digits to the grid
-        for given in self.given_digits.iter() {
-            let event = SolveEvent::WriteDigit(CellCoords(given.row, given.col), given.digit);
-            event_heap.push(event);
-        }
-        self.drain_heap(&mut grid, event_heap)?;
-        let mut produced_events = true;
+        self.handle_givens(&mut grid)?;
         // next, repeatedly try to solve until the grid is full, or we run out of solution ideas
+        let mut produced_events = true;
         while produced_events && !grid.is_fully_marked() {
             let heap = try_solve(self, &mut grid)?;
             if heap.len() > 0 {
@@ -111,7 +120,17 @@ impl Solver {
         Ok(grid)
     }
 
-    // repeated pop the biggest element of the event heap (which can grow and shrink during this process)
+    fn handle_givens(&self, grid: &mut Grid) -> Result<(), SolveError> {
+        let mut event_heap = BinaryHeap::new();
+        for given in self.given_digits.iter() {
+            let event = SolveEvent::WriteDigit(CellCoords(given.row, given.col), given.digit);
+            event_heap.push(event);
+        }
+        self.drain_heap(grid, event_heap)?;
+        Ok(())
+    }
+
+    // repeatedly pop the biggest element of the event heap (which can grow and shrink during this process)
     fn drain_heap(&self, grid: &mut Grid, mut heap: BinaryHeap<SolveEvent>) -> Result<(), SolveError> {
         while let Some(event) = heap.pop() {
             self.handle_event(event, grid, &mut heap)?;
@@ -169,6 +188,8 @@ impl Solver {
 mod tests {
     use sudoku::cell_set::CellCoords;
     use sudoku::digit::Digit;
+    use sudoku::grid::Grid;
+    use crate::solve_strategy::{SolveStrategy, StrategyManager};
     use crate::solver::{parse_givens, Solver, GivenDigit};
 
     #[test]
@@ -190,14 +211,17 @@ mod tests {
         assert_eq!(expected_givens, givens.unwrap());
     }
 
-    fn test_classic(input: &str, show: bool) {
+    fn test_classic(input: &str, sm: Option<StrategyManager>, show: bool) -> Grid {
         let givens = parse_givens(input);
         if givens.is_err() {
             println!("{:?}", givens);
         }
         assert!(givens.is_ok());
         let expect_givens = givens.unwrap();
-        let solver = Solver::from_givens(expect_givens.clone());
+        let mut solver = Solver::from_givens(expect_givens.clone());
+        if sm.is_some() {
+            solver.set_strategy_manager(sm.unwrap());
+        }
         let result = solver.solve();
         if result.is_err() {
             println!("{:?}", result);
@@ -214,6 +238,14 @@ mod tests {
             assert!(grid_digit.is_some());
             assert_eq!(grid_digit.unwrap(), given.digit);
         }
+        grid
+    }
+
+    #[test]
+    fn test_easy1() {
+        // this puzzle is easy enough that it can be solved from only the givens
+        let sm = Some(StrategyManager::empty());
+        let grid = test_classic("031000780;074080120;600000003;009601300;000908000;006503400;500000001;062090870;017000560", sm, false);
 
         assert!(grid.is_valid());
         assert!(grid.is_fully_marked());
@@ -221,37 +253,111 @@ mod tests {
     }
 
     #[test]
-    fn test_easy1() {
-        test_classic("031000780;074080120;600000003;009601300;000908000;006503400;500000001;062090870;017000560", false);
-    }
-
-    #[test]
     fn test_easy2() {
-        test_classic("000050800;405008906;832046500;000090602;281000793;603010000;008620349;109500207;004080000", false);
+        // this puzzle is easy enough that it can be solved from only the givens
+        let sm = Some(StrategyManager::empty());
+        let grid = test_classic("000050800;405008906;832046500;000090602;281000793;603010000;008620349;109500207;004080000", sm, false);
+
+        assert!(grid.is_valid());
+        assert!(grid.is_fully_marked());
+        assert!(grid.is_complete());
     }
 
     #[test]
     fn test_medium1() {
-        test_classic("080700500;000001409;004052000;090800300;340000087;008007050;000240700;507100000;001008020", false);
+        // this puzzle cannot be solved from only the givens
+        let sm = Some(StrategyManager::empty());
+        let input = "080700500;000001409;004052000;090800300;340000087;008007050;000240700;507100000;001008020";
+        let grid = test_classic(input, sm, false);
+        assert!(grid.is_valid());
+        assert!(!grid.is_fully_marked());
+        assert_eq!(grid.to_str(), input);
+
+        // it can be solved with only CheckOnlyPlacement
+        let sm = Some(StrategyManager::singleton(SolveStrategy::CheckOnlyPlacement));
+        let grid = test_classic(input, sm, false);
+        assert!(grid.is_valid());
+        assert!(grid.is_fully_marked());
+        assert!(grid.is_complete());
     }
 
     #[test]
     fn test_medium2() {
-        test_classic("008050000;000002360;470900050;000000005;005314900;900000000;050003026;041200000;000080100", false);
+        // this puzzle cannot be solved from only the givens
+        let sm = Some(StrategyManager::empty());
+        let input = "008050000;000002360;470900050;000000005;005314900;900000000;050003026;041200000;000080100";
+        let grid = test_classic(input, sm, false);
+        assert!(grid.is_valid());
+        assert!(!grid.is_fully_marked());
+        assert_eq!(grid.to_str(), "008050000;519002360;470900050;000000005;005314900;900000000;857193426;041200000;000080100");
+
+        // it can be solved with only CheckOnlyPlacement
+        let sm = Some(StrategyManager::singleton(SolveStrategy::CheckOnlyPlacement));
+        let grid = test_classic(input, sm, false);
+        assert!(grid.is_valid());
+        assert!(grid.is_fully_marked());
+        assert!(grid.is_complete());
+    }
+
+    #[test]
+    fn test_medium3() {
+        // this puzzle cannot be solved from only the givens
+        let sm = Some(StrategyManager::empty());
+        let input = "020000000;890026000;004007082;070009000;108000306;000100020;950600400;000510068;000000030";
+        let grid = test_classic(input, sm, false);
+        assert!(grid.is_valid());
+        assert!(!grid.is_fully_marked());
+        assert_eq!(grid.to_str(), "020000000;890026000;014007082;070009000;148000306;060100020;950600400;030510068;080000030");
+
+        // it can be solved with only CheckOnlyPlacement
+        let sm = Some(StrategyManager::singleton(SolveStrategy::CheckOnlyPlacement));
+        let grid = test_classic(input, sm, false);
+        assert!(grid.is_valid());
+        assert!(grid.is_fully_marked());
+        assert!(grid.is_complete());
+    }
+
+    #[test]
+    fn test_medium4() {
+        // this puzzle cannot be solved from only the givens
+        let sm = Some(StrategyManager::empty());
+        let input = "000406070;107000800;090008010;304907006;000000000;200801304;050600030;002000407;040502000";
+        let grid = test_classic(input, sm, false);
+        assert!(grid.is_valid());
+        assert!(!grid.is_fully_marked());
+        assert_eq!(grid.to_str(), input);
+
+        // it can be solved with only CheckOnlyPlacement
+        let sm = Some(StrategyManager::singleton(SolveStrategy::CheckOnlyPlacement));
+        let grid = test_classic(input, sm, false);
+        assert!(grid.is_valid());
+        assert!(grid.is_fully_marked());
+        assert!(grid.is_complete());
     }
 
     #[test]
     fn test_hard1() {
-        test_classic("020000000;890026000;004007082;070009000;108000306;000100020;950600400;000510068;000000030", false);
-    }
+        // this puzzle cannot be solved from only the givens
+        let sm = Some(StrategyManager::empty());
+        let input = "030800400;908070000;200403000;000200700;400010005;002004000;000701008;000050209;001006030";
+        let grid = test_classic(input, sm, false);
+        assert!(grid.is_valid());
+        assert!(!grid.is_fully_marked());
+        assert_eq!(grid.to_str(), "030800400;908170300;200403000;000209700;400617005;002504000;000721648;000358219;821946537");
 
-    #[test]
-    fn test_hard2() {
-        test_classic("000406070;107000800;090008010;304907006;000000000;200801304;050600030;002000407;040502000", false);
-    }
+        // it also cannot be solved with only CheckOnlyPlacement
+        let sm = Some(StrategyManager::singleton(SolveStrategy::CheckOnlyPlacement));
+        let grid = test_classic(input, sm, false);
+        assert!(grid.is_valid());
+        assert!(!grid.is_fully_marked());
+        assert_eq!(grid.to_str(), "030800400;948170300;200403000;000239704;403617025;002584103;359721648;004358219;821946537");
 
-    #[test]
-    fn test_harder1() {
-        test_classic("030800400;908070000;200403000;000200700;400010005;002004000;000701008;000050209;001006030", false);
+        // it can be solved with CheckOnlyPlacement and CheckGroupIntersection
+        let mut sm = Some(StrategyManager::singleton(SolveStrategy::CheckOnlyPlacement));
+        sm.as_mut().unwrap().add_strategy(SolveStrategy::CheckGroupIntersection);
+        let grid = test_classic(input, sm, false);
+        assert!(grid.is_valid());
+        assert!(grid.is_fully_marked());
+        assert!(grid.is_complete());
     }
 }
