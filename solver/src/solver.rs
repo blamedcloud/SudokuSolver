@@ -4,7 +4,7 @@ use sudoku::cell_set::{CellCoords, CellSet};
 use sudoku::digit::Digit;
 use sudoku::digit_set::DigitSet;
 use sudoku::grid::Grid;
-use crate::solve_error::SolveError;
+use crate::solve_error::{ParseError, SolveError};
 use crate::solve_error::SolveError::InputError;
 use crate::solve_event::SolveEvent;
 use crate::solve_strategy::try_solve;
@@ -26,17 +26,17 @@ pub fn parse_givens(input: &str) -> Result<Vec<GivenDigit>, SolveError> {
     let mut givens = Vec::new();
     let lines: Vec<&str> = input.split(';').collect();
     if lines.len() != 9 {
-        return Err(InputError);
+        return Err(InputError(ParseError::RowNumError(lines.len())));
     }
     for (i, row) in Digit::iterator().enumerate() {
         let line = lines[i];
         if line.len() != 9 {
-            return Err(InputError);
+            return Err(InputError(ParseError::RowSizeError(row, line.len())));
         }
         for (j, col) in Digit::iterator().enumerate() {
             let char = line.chars().nth(j);
             if char.is_none() {
-                return Err(InputError);
+                return Err(InputError(ParseError::CellError(CellCoords(row, col), None)));
             } else {
                 let char = char.unwrap();
                 match char {
@@ -50,7 +50,7 @@ pub fn parse_givens(input: &str) -> Result<Vec<GivenDigit>, SolveError> {
                     '7' => givens.push(GivenDigit::new(row, col, Digit::Seven)),
                     '8' => givens.push(GivenDigit::new(row, col, Digit::Eight)),
                     '9' => givens.push(GivenDigit::new(row, col, Digit::Nine)),
-                    _ => return Err(InputError),
+                    _ => return Err(InputError(ParseError::CellError(CellCoords(row, col), Some(char)))),
                 }
             }
         }
@@ -99,7 +99,7 @@ impl Solver {
         }
         self.drain_heap(&mut grid, event_heap)?;
         let mut produced_events = true;
-        // next, repeatedly try to solve until the grid is full or we run out of solution ideas
+        // next, repeatedly try to solve until the grid is full, or we run out of solution ideas
         while produced_events && !grid.is_fully_marked() {
             let heap = try_solve(self, &mut grid)?;
             if heap.len() > 0 {
@@ -166,6 +166,7 @@ impl Solver {
 
 #[cfg(test)]
 mod tests {
+    use sudoku::cell_set::CellCoords;
     use sudoku::digit::Digit;
     use crate::solver::{parse_givens, Solver, GivenDigit};
 
@@ -188,45 +189,63 @@ mod tests {
         assert_eq!(expected_givens, givens.unwrap());
     }
 
-    #[test]
-    fn test_easy1() {
-        let givens = parse_givens("031000780;074080120;600000003;009601300;000908000;006503400;500000001;062090870;017000560");
+    fn test_classic(input: &str, show: bool) {
+        let givens = parse_givens(input);
+        if givens.is_err() {
+            println!("{:?}", givens);
+        }
         assert!(givens.is_ok());
-        let solver = Solver::from_givens(givens.unwrap());
+        let expect_givens = givens.unwrap();
+        let solver = Solver::from_givens(expect_givens.clone());
         let result = solver.solve();
+        if result.is_err() {
+            println!("{:?}", result);
+        }
         assert!(result.is_ok());
         let grid = result.unwrap();
-        //println!("{}", grid);
+        if show {
+            println!("{}", grid);
+        }
+
+        for given in expect_givens {
+            let coords = CellCoords(given.row, given.col);
+            let grid_digit = grid.get_cell(coords).get_digit();
+            assert!(grid_digit.is_some());
+            assert_eq!(grid_digit.unwrap(), given.digit);
+        }
+
         assert!(grid.is_valid());
         assert!(grid.is_fully_marked());
         assert!(grid.is_complete());
+    }
+
+    #[test]
+    fn test_easy1() {
+        test_classic("031000780;074080120;600000003;009601300;000908000;006503400;500000001;062090870;017000560", false);
     }
 
     #[test]
     fn test_easy2() {
-        let givens = parse_givens("000050800;405008906;832046500;000090602;281000793;603010000;008620349;109500207;004080000");
-        assert!(givens.is_ok());
-        let solver = Solver::from_givens(givens.unwrap());
-        let result = solver.solve();
-        assert!(result.is_ok());
-        let grid = result.unwrap();
-        //println!("{}", grid);
-        assert!(grid.is_valid());
-        assert!(grid.is_fully_marked());
-        assert!(grid.is_complete());
+        test_classic("000050800;405008906;832046500;000090602;281000793;603010000;008620349;109500207;004080000", false);
     }
 
     #[test]
     fn test_medium1() {
-        let givens = parse_givens("080700500;000001409;004052000;090800300;340000087;008007050;000240700;507100000;001008020");
-        assert!(givens.is_ok());
-        let solver = Solver::from_givens(givens.unwrap());
-        let result = solver.solve();
-        assert!(result.is_ok());
-        let grid = result.unwrap();
-        //println!("{}", grid);
-        assert!(grid.is_valid());
-        assert!(grid.is_fully_marked());
-        assert!(grid.is_complete());
+        test_classic("080700500;000001409;004052000;090800300;340000087;008007050;000240700;507100000;001008020", false);
+    }
+
+    #[test]
+    fn test_medium2() {
+        test_classic("008050000;000002360;470900050;000000005;005314900;900000000;050003026;041200000;000080100", false);
+    }
+
+    #[test]
+    fn test_hard1() {
+        test_classic("020000000;890026000;004007082;070009000;108000306;000100020;950600400;000510068;000000030", false);
+    }
+
+    #[test]
+    fn test_hard2() {
+        test_classic("000406070;107000800;090008010;304907006;000000000;200801304;050600030;002000407;040502000", true);
     }
 }
