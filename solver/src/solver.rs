@@ -7,7 +7,7 @@ use sudoku::grid::Grid;
 use crate::given_digit::GivenDigit;
 use crate::solve_error::SolveError;
 use crate::solve_event::SolveEvent;
-use crate::solve_strategy::{try_solve, StrategyManager};
+use crate::solve_strategy::StrategyManager;
 
 
 pub struct Solver {
@@ -62,7 +62,7 @@ impl Solver {
         // next, repeatedly try to solve until the grid is full, or we run out of solution ideas
         let mut produced_events = true;
         while produced_events && !grid.is_fully_marked() {
-            let heap = try_solve(self, &mut grid)?;
+            let heap = self.get_strategy_manager().try_solve(self, &mut grid)?;
             if heap.len() > 0 {
                 self.drain_heap(&mut grid, heap)?;
             } else {
@@ -145,7 +145,9 @@ mod tests {
     use sudoku::cell_set::CellCoords;
     use sudoku::grid::Grid;
     use crate::given_digit::parse_givens;
-    use crate::solve_strategy::{SolveStrategy, StrategyManager};
+    use crate::solve_strategy::StrategyManager;
+    use crate::solve_strategy::group_intersection::GroupIntersectionStrategy;
+    use crate::solve_strategy::only_available_cell::OnlyAvailableCellStrategy;
     use crate::solver::Solver;
 
 
@@ -212,7 +214,7 @@ mod tests {
         assert_eq!(grid.to_str(), input);
 
         // it can be solved with only CheckOnlyPlacement
-        let sm = Some(StrategyManager::singleton(SolveStrategy::CheckOnlyPlacement));
+        let sm = Some(StrategyManager::singleton(OnlyAvailableCellStrategy));
         let grid = test_classic(input, sm, false);
         assert!(grid.is_valid());
         assert!(grid.is_fully_marked());
@@ -230,7 +232,7 @@ mod tests {
         assert_eq!(grid.to_str(), "008050000;519002360;470900050;000000005;005314900;900000000;857193426;041200000;000080100");
 
         // it can be solved with only CheckOnlyPlacement
-        let sm = Some(StrategyManager::singleton(SolveStrategy::CheckOnlyPlacement));
+        let sm = Some(StrategyManager::singleton(OnlyAvailableCellStrategy));
         let grid = test_classic(input, sm, false);
         assert!(grid.is_valid());
         assert!(grid.is_fully_marked());
@@ -248,7 +250,7 @@ mod tests {
         assert_eq!(grid.to_str(), "020000000;890026000;014007082;070009000;148000306;060100020;950600400;030510068;080000030");
 
         // it can be solved with only CheckOnlyPlacement
-        let sm = Some(StrategyManager::singleton(SolveStrategy::CheckOnlyPlacement));
+        let sm = Some(StrategyManager::singleton(OnlyAvailableCellStrategy));
         let grid = test_classic(input, sm, false);
         assert!(grid.is_valid());
         assert!(grid.is_fully_marked());
@@ -266,7 +268,7 @@ mod tests {
         assert_eq!(grid.to_str(), input);
 
         // it can be solved with only CheckOnlyPlacement
-        let sm = Some(StrategyManager::singleton(SolveStrategy::CheckOnlyPlacement));
+        let sm = Some(StrategyManager::singleton(OnlyAvailableCellStrategy));
         let grid = test_classic(input, sm, false);
         assert!(grid.is_valid());
         assert!(grid.is_fully_marked());
@@ -284,15 +286,36 @@ mod tests {
         assert_eq!(grid.to_str(), "030800400;908170300;200403000;000209700;400617005;002504000;000721648;000358219;821946537");
 
         // it also cannot be solved with only CheckOnlyPlacement
-        let sm = Some(StrategyManager::singleton(SolveStrategy::CheckOnlyPlacement));
+        let sm = Some(StrategyManager::singleton(OnlyAvailableCellStrategy));
         let grid = test_classic(input, sm, false);
         assert!(grid.is_valid());
         assert!(!grid.is_fully_marked());
         assert_eq!(grid.to_str(), "030800400;948170300;200403000;000239704;403617025;002584103;359721648;004358219;821946537");
 
         // it can be solved with CheckOnlyPlacement and CheckGroupIntersection
-        let mut sm = Some(StrategyManager::singleton(SolveStrategy::CheckOnlyPlacement));
-        sm.as_mut().unwrap().add_strategy(SolveStrategy::CheckGroupIntersection);
+        let mut sm = Some(StrategyManager::singleton(OnlyAvailableCellStrategy));
+        sm.as_mut().unwrap().add_strategy(GroupIntersectionStrategy);
+        let grid = test_classic(input, sm, false);
+        assert!(grid.is_valid());
+        assert!(grid.is_fully_marked());
+        assert!(grid.is_complete());
+    }
+
+    #[test]
+    fn test_hard2() {
+        let sm = Some(StrategyManager::empty());
+        let input = "000003026;800400700;000120000;000000510;030805090;028000000;000051000;009008003;340200000";
+        let grid = test_classic(input, sm, false);
+        assert!(grid.is_valid());
+        assert!(!grid.is_fully_marked());
+        assert_eq!(grid.to_str(), input);
+
+        let sm = Some(StrategyManager::singleton(OnlyAvailableCellStrategy));
+        let grid = test_classic(input, sm, false);
+        assert_eq!(grid.to_str(), "000583026;802400730;003127000;000032518;030805090;528914367;080351000;009048053;345200000");
+
+        let mut sm = Some(StrategyManager::singleton(OnlyAvailableCellStrategy));
+        sm.as_mut().unwrap().add_strategy(GroupIntersectionStrategy);
         let grid = test_classic(input, sm, false);
         assert!(grid.is_valid());
         assert!(grid.is_fully_marked());
