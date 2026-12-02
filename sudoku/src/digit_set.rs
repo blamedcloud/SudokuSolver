@@ -12,12 +12,13 @@ pub struct DigitSet {
 
 // 2^1 + 2^2 + ... + 2^9
 const FULL_DIGIT_SET: u16 = 1022;
+const FULL_SIZE: u8 = 9;
 
 impl DigitSet {
     pub fn full() -> Self {
         Self {
             data: FULL_DIGIT_SET,
-            len: 9,
+            len: FULL_SIZE,
         }
     }
 
@@ -132,6 +133,30 @@ impl BitSet<Digit, u16> for DigitSet {
     fn remove_all(&mut self, digits: &DigitSet) {
         self.data = self.data & (self.data ^ digits.get_data());
         self.len = self.data.count_ones() as u8;
+    }
+
+    fn complement(&self) -> Self {
+        let new_data = FULL_DIGIT_SET ^ self.data;
+        Self {
+            data: new_data,
+            len: FULL_SIZE - self.size(),
+        }
+    }
+
+    fn first(&self) -> Option<Digit> {
+        if self.size() == 0 {
+            None
+        } else {
+            Digit::from_u8(self.data.trailing_zeros() as u8)
+        }
+    }
+
+    fn last(&self) -> Option<Digit> {
+        if self.size() == 0 {
+            None
+        } else {
+            Digit::from_u8(self.data.ilog2() as u8)
+        }
     }
 }
 
@@ -340,6 +365,43 @@ mod tests {
 
         let digit = iter.next();
         assert!(digit.is_none());
+    }
+
+    #[test]
+    fn test_complement() {
+        let empty = DigitSet::new();
+        let full = DigitSet::full();
+        assert_eq!(empty.complement(), full);
+        assert_eq!(full.complement(), empty);
+
+        let mut ds = DigitSet::new();
+        ds.insert(Digit::Three);
+        ds.insert(Digit::Four);
+        ds.insert(Digit::Seven);
+        assert_eq!(ds.get_data(), 152);
+        assert_eq!(ds.size(), 3);
+
+        let complement = ds.complement();
+        assert_eq!(complement.get_data(), 870);
+        assert_eq!(complement.size(), 6);
+    }
+
+    #[test]
+    fn test_first_last() {
+        let ds1 = DigitSet::single(Digit::One);
+        assert_eq!(ds1.first(), Some(Digit::One));
+        assert_eq!(ds1.last(), Some(Digit::One));
+        let ds9 = DigitSet::single(Digit::Nine);
+        assert_eq!(ds9.first(), Some(Digit::Nine));
+        assert_eq!(ds9.last(), Some(Digit::Nine));
+
+        let ds19 = DigitSet::from_data(514);
+        assert_eq!(ds19.first(), Some(Digit::One));
+        assert_eq!(ds19.last(), Some(Digit::Nine));
+
+        let ds357 = DigitSet::from_data(168);
+        assert_eq!(ds357.first(), Some(Digit::Three));
+        assert_eq!(ds357.last(), Some(Digit::Seven));
     }
 
     #[test]

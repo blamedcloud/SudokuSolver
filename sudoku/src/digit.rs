@@ -45,6 +45,22 @@ impl Digit {
     pub fn iterator() -> impl Iterator<Item = Digit> {
         [Digit::One, Digit::Two, Digit::Three, Digit::Four, Digit::Five, Digit::Six, Digit::Seven, Digit::Eight, Digit::Nine].iter().copied()
     }
+
+    pub fn from_u8(value: u8) -> Option<Self> {
+        let digit = match value {
+            1 => Digit::One,
+            2 => Digit::Two,
+            3 => Digit::Three,
+            4 => Digit::Four,
+            5 => Digit::Five,
+            6 => Digit::Six,
+            7 => Digit::Seven,
+            8 => Digit::Eight,
+            9 => Digit::Nine,
+            _ => return None,
+        };
+        Some(digit)
+    }
 }
 
 impl IterHelp for Digit {

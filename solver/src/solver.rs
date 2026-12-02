@@ -4,61 +4,71 @@ use sudoku::cell_set::{CellCoords, CellSet};
 use sudoku::digit::Digit;
 use sudoku::digit_set::DigitSet;
 use sudoku::grid::Grid;
-use crate::given_digit::GivenDigit;
+use crate::given_digit::GivensManager;
 use crate::solve_error::SolveError;
 use crate::solve_event::SolveEvent;
 use crate::solve_strategy::StrategyManager;
-
+use crate::variant_rules::{CellConstraints, VariantManager, VariantName};
 
 pub struct Solver {
-    given_digits: Vec<GivenDigit>,
+    given_digits: GivensManager,
     strategy_manager: StrategyManager,
+    variant_manager: VariantManager
 }
 
 impl Solver {
     pub fn new() -> Self {
         Self {
-            given_digits: Vec::new(),
+            given_digits: GivensManager::new(),
             strategy_manager: StrategyManager::new(),
+            variant_manager: VariantManager::new(),
         }
     }
 
-    pub fn from_givens(given_digits: Vec<GivenDigit>) -> Self
+    pub fn from_givens(given_digits: GivensManager) -> Self
     {
         Self {
             given_digits,
             strategy_manager: StrategyManager::new(),
+            variant_manager: VariantManager::new(),
         }
     }
 
-    pub fn add_given(&mut self, digit: GivenDigit) {
-        self.given_digits.push(digit);
+    pub fn set_givens_manager(&mut self, givens: GivensManager) {
+        self.given_digits = givens;
     }
 
     pub fn set_strategy_manager(&mut self, strategy_manager: StrategyManager) {
         self.strategy_manager = strategy_manager;
     }
 
+    pub fn set_variant_manager(&mut self, variant_manager: VariantManager) {
+        self.variant_manager = variant_manager;
+    }
+
     pub fn get_strategy_manager(&self) -> &StrategyManager {
         &self.strategy_manager
     }
 
-    // returns a CellSet containing all cells that the given cell sees.
-    pub fn get_vision(&self, coords: CellCoords) -> CellSet {
-        let mut vision = CellSet::get_default_vision(coords);
-        vision.remove(coords);
-        vision
+    pub fn get_variant_manager(&self) -> &VariantManager {
+        &self.variant_manager
     }
 
-    // this won't matter until solving variant sudoku puzzles
-    pub fn get_extra_regions(&self) -> Vec<CellSet> {
-        Vec::new()
+    // returns a CellSet containing all cells that the given cell sees.
+    pub fn get_vision(&self, coords: CellCoords) -> CellSet {
+        self.variant_manager.get_vision(coords)
+    }
+
+    pub fn get_full_regions(&self) -> &Vec<CellSet> {
+        self.variant_manager.get_full_regions()
     }
 
     pub fn solve(&self) -> Result<Grid, SolveError> {
         let mut grid = Grid::new();
         // first, add all given digits to the grid
         self.handle_givens(&mut grid)?;
+        // next, initialize all constraints
+        self.init_constraints(&mut grid)?;
         // next, repeatedly try to solve until the grid is full, or we run out of solution ideas
         let mut produced_events = true;
         while produced_events && !grid.is_fully_marked() {
@@ -75,11 +85,19 @@ impl Solver {
     fn handle_givens(&self, grid: &mut Grid) -> Result<(), SolveError> {
         let mut event_heap = BinaryHeap::new();
         for given in self.given_digits.iter() {
-            let event = SolveEvent::WriteDigit(CellCoords(given.row, given.col), given.digit);
+            let event = SolveEvent::WriteDigit(given.get_coords(), given.get_digit());
             event_heap.push(event);
         }
-        self.drain_heap(grid, event_heap)?;
-        Ok(())
+        self.drain_heap(grid, event_heap)
+    }
+
+    fn init_constraints(&self, grid: &mut Grid) -> Result<(), SolveError> {
+        let mut event_heap = BinaryHeap::new();
+        for (variant, index) in self.variant_manager.get_every_constraint() {
+            let event = SolveEvent::CheckVariant(variant, index);
+            event_heap.push(event);
+        }
+        self.drain_heap(grid, event_heap)
     }
 
     // repeatedly pop the biggest element of the event heap (which can grow and shrink during this process)
@@ -93,8 +111,21 @@ impl Solver {
     // edits grid based on event, adds any resulting events to the heap
     fn handle_event(&self, event: SolveEvent, grid: &mut Grid, heap: &mut BinaryHeap<SolveEvent>) -> Result<(), SolveError> {
         match event {
+            SolveEvent::CheckVariant(variant, index) => self.handle_check_variant(variant, index, grid, heap)?,
             SolveEvent::WriteDigit(coords, digit) => self.handle_write_digit(coords, digit, grid, heap)?,
             SolveEvent::RemovePossibilities(coords, digits) => self.handle_remove_possibilities(coords, digits, grid, heap)?,
+        }
+        Ok(())
+    }
+
+    fn handle_check_variant(&self, variant: VariantName, index: usize, grid: &mut Grid, heap: &mut BinaryHeap<SolveEvent>) -> Result<(), SolveError> {
+        // if the top of the heap is the same event, ignore the duplicates
+        while let Some(SolveEvent::CheckVariant(peek_variant, peek_index)) = heap.peek() && variant == *peek_variant && index == *peek_index {
+            heap.pop();
+        }
+        let events = self.variant_manager.get_constraint(variant, index)?.check_constraint(&self, grid)?;
+        if events.len() > 0 {
+            heap.extend(events);
         }
         Ok(())
     }
@@ -118,6 +149,8 @@ impl Solver {
                     heap.push(SolveEvent::RemovePossibilities(seen_coord, DigitSet::single(digit)));
                 }
             }
+            // if this cell is constrained, update the constraints
+            self.add_constraint_events(coords, heap);
             Ok(())
         }
     }
@@ -128,6 +161,7 @@ impl Solver {
             digits.insert_all(peek_digits);
             heap.pop();
         }
+        let old_size = grid.get_cell(coords).get_possibilities().size();
         grid.get_cell_mut(coords).remove_possibilities(digits);
         let possibilities = grid.get_cell(coords).get_possibilities();
         if possibilities.size() == 0 {
@@ -136,15 +170,26 @@ impl Solver {
             let digit = possibilities.clone().into_iter().next().unwrap();
             heap.push(SolveEvent::WriteDigit(coords, digit));
         }
+        // if the possibilities changed, update any constraints.
+        if grid.get_cell(coords).get_possibilities().size() != old_size {
+            self.add_constraint_events(coords, heap);
+        }
         Ok(())
+    }
+
+    fn add_constraint_events(&self, coords: CellCoords, heap: &mut BinaryHeap<SolveEvent>) {
+        if self.variant_manager.is_cell_constrained(coords) {
+            for (variant, index) in self.variant_manager.get_cell_constraints(coords) {
+                heap.push(SolveEvent::CheckVariant(variant, index));
+            }
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use sudoku::cell_set::CellCoords;
     use sudoku::grid::Grid;
-    use crate::given_digit::parse_givens;
+    use crate::given_digit::GivensManager;
     use crate::solve_strategy::StrategyManager;
     use crate::solve_strategy::group_intersection::GroupIntersectionStrategy;
     use crate::solve_strategy::only_available_cell::OnlyAvailableCellStrategy;
@@ -152,7 +197,7 @@ mod tests {
 
 
     fn test_classic(input: &str, sm: Option<StrategyManager>, show: bool) -> Grid {
-        let givens = parse_givens(input);
+        let givens = GivensManager::parse_givens(input);
         if givens.is_err() {
             println!("{:?}", givens);
         }
@@ -172,11 +217,11 @@ mod tests {
             println!("{}", grid);
         }
 
-        for given in expect_givens {
-            let coords = CellCoords(given.row, given.col);
+        for given in expect_givens.iter() {
+            let coords = given.get_coords();
             let grid_digit = grid.get_cell(coords).get_digit();
             assert!(grid_digit.is_some());
-            assert_eq!(grid_digit.unwrap(), given.digit);
+            assert_eq!(grid_digit.unwrap(), given.get_digit());
         }
         grid
     }

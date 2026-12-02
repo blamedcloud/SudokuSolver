@@ -1,7 +1,6 @@
 use std::collections::BinaryHeap;
 use sudoku::bit_set::BitSet;
 use sudoku::cell_set::CellSet;
-use sudoku::digit::Digit;
 use sudoku::digit_set::DigitSet;
 use sudoku::grid::Grid;
 use crate::solve_error::SolveError;
@@ -23,12 +22,7 @@ impl SolveStrategy for GroupIntersectionStrategy {
     fn try_strategy(&self, solver: &Solver, grid: &Grid) -> Result<BinaryHeap<SolveEvent>, SolveError> {
         // for every pair of 9-cell regions, check if any digit(s) must go in the intersection if you
         // consider one of the regions. Remove those digit(s) as possibilities in the other region.
-        let mut groups = solver.get_extra_regions();
-        for digit in Digit::iterator() {
-            groups.push(CellSet::new_row(digit));
-            groups.push(CellSet::new_column(digit));
-            groups.push(CellSet::new_box(digit));
-        }
+        let groups = solver.get_full_regions();
         let mut heap = BinaryHeap::new();
         for i in 0..(groups.len()-1) {
             for j in (i+1)..groups.len() {

@@ -1,14 +1,14 @@
 use std::fmt::Display;
 use crate::bit_set::BitSet;
 use crate::cell::Cell;
-use crate::cell_set::{CellCoords, CellSet};
+use crate::cell_set::{CellCoords, CellSet, GRID_SIZE};
 use crate::digit::Digit;
 use crate::digit_set::DigitSet;
 
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub struct Grid {
-    cells: [Cell; 81],
+    cells: [Cell; GRID_SIZE as usize],
 }
 
 impl Grid {
@@ -36,7 +36,7 @@ impl Grid {
 
     pub fn to_str(&self) -> String {
         let mut string = String::new();
-        for i in  0..81 {
+        for i in  0..(GRID_SIZE as usize) {
             if i % 9 == 0 && i > 0 {
                 string.push(';');
             }
@@ -50,7 +50,7 @@ impl Grid {
     }
 
     pub fn is_fully_marked(&self) -> bool {
-        for i in 0..81 {
+        for i in 0..(GRID_SIZE as usize) {
             if self.cells[i].get_digit().is_none() {
                 return false;
             }

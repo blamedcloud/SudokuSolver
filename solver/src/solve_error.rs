@@ -1,6 +1,6 @@
 use sudoku::cell_set::{CellCoords, CellSet};
 use sudoku::digit::Digit;
-
+use crate::variant_rules::VariantName;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum SolveError {
@@ -8,6 +8,7 @@ pub enum SolveError {
     OverWriteError(CellCoords, Digit, Digit), // coordinate, old_digit, new_digit
     NoPossibleDigits(CellCoords),
     InvalidGroupSize(CellSet),
+    ConstraintNotFound(VariantName, usize),
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]

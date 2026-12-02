@@ -14,48 +14,81 @@ impl GivenDigit {
     pub fn new(row: Digit, col: Digit, digit: Digit) -> Self {
         Self { row, col, digit }
     }
+
+    pub fn get_coords(&self) -> CellCoords {
+        CellCoords::new(self.row, self.col)
+    }
+
+    pub fn get_digit(&self) -> Digit {
+        self.digit
+    }
 }
 
-pub fn parse_givens(input: &str) -> Result<Vec<GivenDigit>, SolveError> {
-    let mut givens = Vec::new();
-    let lines: Vec<&str> = input.split(';').collect();
-    if lines.len() != 9 {
-        return Err(InputError(ParseError::RowNumError(lines.len())));
-    }
-    for (i, row) in Digit::iterator().enumerate() {
-        let line = lines[i];
-        if line.len() != 9 {
-            return Err(InputError(ParseError::RowSizeError(row, line.len())));
+
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct GivensManager {
+    given_digits: Vec<GivenDigit>,
+}
+
+impl GivensManager {
+    pub fn new() -> Self {
+        Self {
+            given_digits: Vec::new(),
         }
-        for (j, col) in Digit::iterator().enumerate() {
-            let char = line.chars().nth(j);
-            if char.is_none() {
-                return Err(InputError(ParseError::CellError(CellCoords(row, col), None)));
-            } else {
-                let char = char.unwrap();
-                match char {
-                    '0' => {},
-                    '1' => givens.push(GivenDigit::new(row, col, Digit::One)),
-                    '2' => givens.push(GivenDigit::new(row, col, Digit::Two)),
-                    '3' => givens.push(GivenDigit::new(row, col, Digit::Three)),
-                    '4' => givens.push(GivenDigit::new(row, col, Digit::Four)),
-                    '5' => givens.push(GivenDigit::new(row, col, Digit::Five)),
-                    '6' => givens.push(GivenDigit::new(row, col, Digit::Six)),
-                    '7' => givens.push(GivenDigit::new(row, col, Digit::Seven)),
-                    '8' => givens.push(GivenDigit::new(row, col, Digit::Eight)),
-                    '9' => givens.push(GivenDigit::new(row, col, Digit::Nine)),
-                    _ => return Err(InputError(ParseError::CellError(CellCoords(row, col), Some(char)))),
+    }
+
+    pub fn from(given_digits: Vec<GivenDigit>) -> Self {
+        Self {
+            given_digits
+        }
+    }
+
+    pub fn parse_givens(input: &str) -> Result<Self, SolveError> {
+        let mut givens = Vec::new();
+        let lines: Vec<&str> = input.split(';').collect();
+        if lines.len() != 9 {
+            return Err(InputError(ParseError::RowNumError(lines.len())));
+        }
+        for (i, row) in Digit::iterator().enumerate() {
+            let line = lines[i];
+            if line.len() != 9 {
+                return Err(InputError(ParseError::RowSizeError(row, line.len())));
+            }
+            for (j, col) in Digit::iterator().enumerate() {
+                let char = line.chars().nth(j);
+                if char.is_none() {
+                    return Err(InputError(ParseError::CellError(CellCoords(row, col), None)));
+                } else {
+                    let char = char.unwrap();
+                    match char {
+                        '0' => {},
+                        '1' => givens.push(GivenDigit::new(row, col, Digit::One)),
+                        '2' => givens.push(GivenDigit::new(row, col, Digit::Two)),
+                        '3' => givens.push(GivenDigit::new(row, col, Digit::Three)),
+                        '4' => givens.push(GivenDigit::new(row, col, Digit::Four)),
+                        '5' => givens.push(GivenDigit::new(row, col, Digit::Five)),
+                        '6' => givens.push(GivenDigit::new(row, col, Digit::Six)),
+                        '7' => givens.push(GivenDigit::new(row, col, Digit::Seven)),
+                        '8' => givens.push(GivenDigit::new(row, col, Digit::Eight)),
+                        '9' => givens.push(GivenDigit::new(row, col, Digit::Nine)),
+                        _ => return Err(InputError(ParseError::CellError(CellCoords(row, col), Some(char)))),
+                    }
                 }
             }
         }
+        Ok(GivensManager::from(givens))
     }
-    Ok(givens)
+
+    pub fn iter(&'_ self) -> std::slice::Iter<'_, GivenDigit> {
+        self.given_digits.iter()
+    }
 }
+
 
 #[cfg(test)]
 mod tests {
     use sudoku::digit::Digit;
-    use crate::given_digit::{parse_givens, GivenDigit};
+    use crate::given_digit::{GivenDigit, GivensManager};
 
     #[test]
     fn test_parse_givens() {
@@ -70,9 +103,10 @@ mod tests {
         expected_givens.push(GivenDigit::new(Digit::Seven, Digit::Seven, Digit::Seven));
         expected_givens.push(GivenDigit::new(Digit::Eight, Digit::Eight, Digit::Eight));
         expected_givens.push(GivenDigit::new(Digit::Nine, Digit::Nine, Digit::Nine));
+        let expected_gm = GivensManager::from(expected_givens);
 
-        let givens = parse_givens(string);
+        let givens = GivensManager::parse_givens(string);
         assert!(givens.is_ok());
-        assert_eq!(expected_givens, givens.unwrap());
+        assert_eq!(expected_gm, givens.unwrap());
     }
 }

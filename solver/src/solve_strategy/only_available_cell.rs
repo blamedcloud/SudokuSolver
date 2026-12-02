@@ -22,24 +22,7 @@ impl SolveStrategy for OnlyAvailableCellStrategy {
     fn try_strategy(&self, solver: &Solver, grid: &Grid) -> Result<BinaryHeap<SolveEvent>, SolveError> {
         let mut heap = BinaryHeap::new();
         // for every 9-cell region, check if there are any digits that can only go in one cell.
-        for digit in Digit::iterator() {
-            let row = CellSet::new_row(digit);
-            let events = check_group_only_placement(grid, &row)?;
-            if events.len() > 0 {
-                heap.extend(events);
-            }
-            let col = CellSet::new_column(digit);
-            let events = check_group_only_placement(grid, &col)?;
-            if events.len() > 0 {
-                heap.extend(events);
-            }
-            let box_group = CellSet::new_box(digit);
-            let events = check_group_only_placement(grid, &box_group)?;
-            if events.len() > 0 {
-                heap.extend(events);
-            }
-        }
-        for group in solver.get_extra_regions() {
+        for group in solver.get_full_regions() {
             let events = check_group_only_placement(grid, &group)?;
             if events.len() > 0 {
                 heap.extend(events);

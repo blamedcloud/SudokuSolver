@@ -1,11 +1,13 @@
 use sudoku::cell_set::CellCoords;
 use sudoku::digit::Digit;
 use sudoku::digit_set::DigitSet;
+use crate::variant_rules::VariantName;
 
 // Solve Events are stored in a Max-Heap, so they should
 // be ordered from least impactful to most impactful.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
 pub enum SolveEvent {
+    CheckVariant(VariantName, usize),
     RemovePossibilities(CellCoords, DigitSet),
     WriteDigit(CellCoords, Digit),
 }

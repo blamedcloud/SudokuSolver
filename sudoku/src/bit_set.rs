@@ -20,6 +20,12 @@ where
     fn remove(&mut self, k: K);
     fn remove_all(&mut self, other: &Self);
 
+    fn complement(&self) -> Self;
+
+    fn first(&self) -> Option<K>;
+
+    fn last(&self) -> Option<K>;
+
     fn union(left: &Self, right: &Self) -> Self
     where T: Copy + BitOr<Output = T>, Self: Sized
     {
@@ -71,9 +77,10 @@ where
     S: BitSet<K, T> {
     pub fn new(bitset: S) -> Self {
         let remaining = bitset.size();
+        let first = bitset.first().unwrap_or(K::first());
         Self {
             bitset,
-            prev: K::first(),
+            prev: first,
             remaining,
             _t: PhantomData,
         }
