@@ -191,8 +191,9 @@ mod tests {
     use sudoku::cell_set::{CellCoords, CellSet};
     use sudoku::digit::Digit;
     use sudoku::grid::Grid;
-    use crate::given_digit::GivensManager;
+    use crate::given_digit::{GivenDigit, GivensManager};
     use crate::solve_strategy::arrow_has_digit::ArrowHasDigitStrategy;
+    use crate::solve_strategy::arrow_pairs::ArrowPairStrategy;
     use crate::solve_strategy::StrategyManager;
     use crate::solve_strategy::group_intersection::GroupIntersectionStrategy;
     use crate::solve_strategy::only_available_cell::OnlyAvailableCellStrategy;
@@ -392,7 +393,6 @@ mod tests {
         let circle6 = CellCoords::new(Digit::Eight, Digit::Seven);
         let arrow6 = CellSet::from_indices([58,68].iter().cloned());
         vb.add_arrow_rule(ArrowRule::new(circle6, arrow6));
-
         let vm = vb.into();
 
         let mut sm = StrategyManager::empty();
@@ -410,5 +410,70 @@ mod tests {
         assert_eq!(grid.to_str(), "264987135;371562489;598431672;457619328;629843751;813275964;186724593;942356817;735198246");
         assert!(grid.is_complete());
         assert!(solver.get_variant_manager().validate(&grid));
+    }
+
+    #[test]
+    fn test_arrow2() {
+        let mut vb = VariantBuilder::new();
+        let circle1 = CellCoords::new(Digit::Three, Digit::Three);
+        let arrow1_1 = CellSet::from_indices([4,12].iter().cloned());
+        let arrow1_2 = CellSet::from_indices([28,36].iter().cloned());
+        vb.add_arrow_rule(ArrowRule::new(circle1, arrow1_1));
+        vb.add_arrow_rule(ArrowRule::new(circle1, arrow1_2));
+        let circle2 = CellCoords::new(Digit::Four, Digit::Four);
+        let arrow2_1 = CellSet::from_indices([6,14, 22].iter().cloned());
+        let arrow2_2 = CellSet::from_indices([38,46, 54].iter().cloned());
+        vb.add_arrow_rule(ArrowRule::new(circle2, arrow2_1));
+        vb.add_arrow_rule(ArrowRule::new(circle2, arrow2_2));
+        let circle3 = CellCoords::new(Digit::Five, Digit::Five);
+        let arrow3_1 = CellSet::from_indices([8, 16, 24, 32].iter().cloned());
+        let arrow3_2 = CellSet::from_indices([48, 56, 64, 72].iter().cloned());
+        vb.add_arrow_rule(ArrowRule::new(circle3, arrow3_1));
+        vb.add_arrow_rule(ArrowRule::new(circle3, arrow3_2));
+        let circle4 = CellCoords::new(Digit::Six, Digit::Six);
+        let arrow4_1 = CellSet::from_indices([26, 34, 42].iter().cloned());
+        let arrow4_2 = CellSet::from_indices([58, 66, 74].iter().cloned());
+        vb.add_arrow_rule(ArrowRule::new(circle4, arrow4_1));
+        vb.add_arrow_rule(ArrowRule::new(circle4, arrow4_2));
+        let circle5 = CellCoords::new(Digit::Seven, Digit::Seven);
+        let arrow5_1 = CellSet::from_indices([44, 52].iter().cloned());
+        let arrow5_2 = CellSet::from_indices([68, 76].iter().cloned());
+        vb.add_arrow_rule(ArrowRule::new(circle5, arrow5_1));
+        vb.add_arrow_rule(ArrowRule::new(circle5, arrow5_2));
+        let vm = vb.into();
+
+        let mut gm = GivensManager::new();
+        gm.add_given(GivenDigit::new(Digit::Two, Digit::Five, Digit::Nine));
+        gm.add_given(GivenDigit::new(Digit::Six, Digit::Seven, Digit::Four));
+        gm.add_given(GivenDigit::new(Digit::Seven, Digit::Three, Digit::Four));
+
+        // the puzzle doesn't solve with just these four.
+        let mut sm = StrategyManager::empty();
+        sm.add_strategy(OnlyAvailableCellStrategy);
+        sm.add_strategy(GroupIntersectionStrategy);
+        sm.add_strategy(ArrowHasDigitStrategy);
+
+        let mut solver = Solver::new();
+        solver.set_variant_manager(vm);
+        solver.set_strategy_manager(sm);
+        solver.set_givens_manager(gm);
+
+        let result = solver.solve();
+        assert!(result.is_ok());
+        let grid = result.unwrap();
+        assert_eq!(grid.to_str(), "000000601;000091020;000020304;000902010;091080270;000107409;004010900;000370000;003009000");
+
+        //if you add ArrowPairStrategy, it solves
+        let mut sm2 = StrategyManager::empty();
+        sm2.add_strategy(OnlyAvailableCellStrategy);
+        sm2.add_strategy(GroupIntersectionStrategy);
+        sm2.add_strategy(ArrowHasDigitStrategy);
+        sm2.add_strategy(ArrowPairStrategy);
+        solver.set_strategy_manager(sm2);
+
+        let result = solver.solve();
+        assert!(result.is_ok());
+        let grid = result.unwrap();
+        assert_eq!(grid.to_str(), "942735681;368491725;157826394;736942518;491583276;825167439;674218953;519374862;283659147");
     }
 }

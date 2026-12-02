@@ -290,7 +290,7 @@ mod tests {
     #[test]
     fn test_coords_indexing() {
         for i in 0..GRID_SIZE {
-            let coords = CellCoords::from_u8(i as u8);
+            let coords = CellCoords::from_u8(i);
             assert!(coords.is_some());
             assert_eq!(i, coords.unwrap().get_index() as u8);
         }

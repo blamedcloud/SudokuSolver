@@ -17,12 +17,27 @@ pub struct ArrowRule {
     arrow_cells: CellSet,
 }
 
+pub type ArrowOptions = Vec<BTreeMap<CellCoords, Digit>>;
+
 impl ArrowRule {
     pub fn new(circle: CellCoords, arrow_cells: CellSet) -> Self {
         Self {
             circle,
             arrow_cells,
         }
+    }
+
+    pub fn get_unfilled_cells(&self, grid: &Grid) -> CellSet {
+        let mut unfilled_cells = CellSet::new();
+        if !grid.get_cell(self.circle).has_digit() {
+            unfilled_cells.insert(self.circle);
+        }
+        for coord in self.arrow_cells.into_iter() {
+            if !grid.get_cell(coord).has_digit() {
+                unfilled_cells.insert(coord);
+            }
+        }
+        unfilled_cells
     }
 
     pub fn get_nontrivial_groups(&self, solver: &Solver) -> Vec<CellSet> {
@@ -45,7 +60,7 @@ impl ArrowRule {
         CellSet::intersection(&all_cells, region)
     }
 
-    pub fn get_valid_options(&self, solver: &Solver, grid: &Grid) -> Vec<BTreeMap<CellCoords, Digit>> {
+    pub fn get_valid_options(&self, solver: &Solver, grid: &Grid) -> ArrowOptions {
         if self.arrow_cells.size() == 0 {
             return Vec::new();
         }
@@ -80,7 +95,7 @@ impl ArrowRule {
         complete_options
     }
 
-    fn get_valid_suboptions(&self, solver: &Solver, grid: &Grid, cells: &Vec<CellCoords>, index: usize, partial_option: BTreeMap<CellCoords, Digit>, partial_sum: u8, max_sum: u8) -> Vec<BTreeMap<CellCoords, Digit>> {
+    fn get_valid_suboptions(&self, solver: &Solver, grid: &Grid, cells: &Vec<CellCoords>, index: usize, partial_option: BTreeMap<CellCoords, Digit>, partial_sum: u8, max_sum: u8) -> ArrowOptions {
         let current_coords = cells[index];
         let mut options = Vec::new();
         for digit in grid.get_cell(current_coords).get_possibilities().into_iter() {
