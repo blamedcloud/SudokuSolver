@@ -13,13 +13,29 @@ const COL1_DATA: u128 = 1 + (1<<9) + (1<<18) + (1<<27) + (1<<36) + (1<<45) + (1<
 const BOX1_DATA: u128 = 1 + (1<<1) + (1<<2) + (1<<9) + (1<<10) + (1<<11) + (1<<18) + (1<<19) + (1<<20);
 const FULL_GRID_DATA: u128 = COL1_DATA * ROW1_DATA;
 
+pub const GRID_SIZE: u8 = 81;
+
 impl CellSet {
 
     pub fn full() -> Self {
         Self {
             data: FULL_GRID_DATA,
-            len: 81,
+            len: GRID_SIZE,
         }
+    }
+
+    pub fn from_indices(indices: impl Iterator<Item = u8>) -> Self {
+        let mut cells = Self::new();
+        for index in indices {
+            CellCoords::from_u8(index).map(|coords| cells.insert(coords));
+        }
+        cells
+    }
+
+    pub fn single(coords: CellCoords) -> Self {
+        let mut cells = Self::new();
+        cells.insert(coords);
+        cells
     }
 
     pub fn new_row(row: Digit) -> Self {
@@ -97,6 +113,16 @@ pub struct CellCoords(pub Digit, pub Digit);
 impl CellCoords {
     pub fn new(row: Digit, column: Digit) -> Self {
         Self(row, column)
+    }
+
+    // takes a value in [0,80]
+    pub fn from_u8(value: u8) -> Option<Self> {
+        if value >= GRID_SIZE {
+            return None;
+        }
+        let col = Digit::from_u8((value % 9)+1).unwrap();
+        let row = Digit::from_u8((value / 9)+1).unwrap();
+        Some(Self(row, col))
     }
 
     pub fn row(&self) -> Digit {
@@ -220,6 +246,30 @@ impl BitSet<CellCoords, u128> for CellSet {
         self.data = self.data & (self.data ^ cells.get_data());
         self.len = self.data.count_ones() as u8;
     }
+
+    fn complement(&self) -> Self {
+        let new_data = FULL_GRID_DATA ^ self.data;
+        Self {
+            data: new_data,
+            len: GRID_SIZE - self.len,
+        }
+    }
+
+    fn first(&self) -> Option<CellCoords> {
+        if self.size() == 0 {
+            None
+        } else {
+            CellCoords::from_u8(self.data.trailing_zeros() as u8)
+        }
+    }
+
+    fn last(&self) -> Option<CellCoords> {
+        if self.size() == 0 {
+            None
+        } else {
+            CellCoords::from_u8(self.data.ilog2() as u8)
+        }
+    }
 }
 
 impl IntoIterator for CellSet {
@@ -234,22 +284,31 @@ impl IntoIterator for CellSet {
 mod tests {
     use std::collections::BTreeSet;
     use crate::bit_set::BitSet;
-    use crate::cell_set::{CellSet, COL1_DATA, ROW1_DATA, BOX1_DATA, CellCoords, FULL_GRID_DATA};
+    use crate::cell_set::{CellSet, COL1_DATA, ROW1_DATA, BOX1_DATA, CellCoords, FULL_GRID_DATA, GRID_SIZE};
     use crate::digit::Digit;
+
+    #[test]
+    fn test_coords_indexing() {
+        for i in 0..GRID_SIZE {
+            let coords = CellCoords::from_u8(i as u8);
+            assert!(coords.is_some());
+            assert_eq!(i, coords.unwrap().get_index() as u8);
+        }
+    }
 
     #[test]
     fn test_constructors() {
         let full = CellSet::full();
         assert_eq!(full.get_data(), FULL_GRID_DATA);
-        assert_eq!(full.size(), 81);
-        assert_eq!(full.get_data().count_ones(), 81);
-        assert_eq!(FULL_GRID_DATA, (1<<81)-1);
-        assert_eq!(((1<<81)-1)/511, COL1_DATA);
+        assert_eq!(full.size(), GRID_SIZE);
+        assert_eq!(full.get_data().count_ones() as u8, GRID_SIZE);
+        assert_eq!(FULL_GRID_DATA, (1<<GRID_SIZE)-1);
+        assert_eq!(((1<<GRID_SIZE)-1)/511, COL1_DATA);
         let mut coords: BTreeSet<CellCoords> = BTreeSet::new();
         for coord in full.into_iter() {
             coords.insert(coord);
         }
-        assert_eq!(coords.len(), 81);
+        assert_eq!(coords.len(), GRID_SIZE as usize);
 
         let cs = CellSet::new();
         assert_eq!(cs.get_data(), 0);
@@ -549,5 +608,20 @@ mod tests {
 
         let cell = iter.next();
         assert!(cell.is_none());
+    }
+
+    #[test]
+    fn test_first_last() {
+        let row1 = CellSet::new_row(Digit::One);
+        assert_eq!(row1.first(), Some(CellCoords(Digit::One, Digit::One)));
+        assert_eq!(row1.last(), Some(CellCoords(Digit::One, Digit::Nine)));
+
+        let col9 = CellSet::new_column(Digit::Nine);
+        assert_eq!(col9.first(), Some(CellCoords(Digit::One, Digit::Nine)));
+        assert_eq!(col9.last(), Some(CellCoords(Digit::Nine, Digit::Nine)));
+
+        let box5 = CellSet::new_box(Digit::Five);
+        assert_eq!(box5.first(), Some(CellCoords(Digit::Four, Digit::Four)));
+        assert_eq!(box5.last(), Some(CellCoords(Digit::Six, Digit::Six)));
     }
 }

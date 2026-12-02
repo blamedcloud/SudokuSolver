@@ -1,93 +1,104 @@
-use std::collections::BinaryHeap;
-use sudoku::bit_set::BitSet;
-use sudoku::cell_set::CellSet;
-use sudoku::digit::Digit;
+pub mod only_available_cell;
+pub mod group_intersection;
+pub mod arrow_has_digit;
+
+use std::collections::{BTreeSet, BinaryHeap};
 use sudoku::grid::Grid;
 use crate::solve_error::SolveError;
 use crate::solve_event::SolveEvent;
+use crate::solve_strategy::arrow_has_digit::ArrowHasDigitStrategy;
+use crate::solve_strategy::group_intersection::GroupIntersectionStrategy;
+use crate::solve_strategy::only_available_cell::OnlyAvailableCellStrategy;
 use crate::solver::Solver;
 
 const GROUP_SIZE: u8 = 9; // a full group of every digit has 9 cells
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
-pub enum SolveStrategy {
-    CheckOnlyPlacement,
+pub enum SolveStrategyName {
+    OnlyAvailableCell,
+    GroupIntersection,
+    ArrowHasDigit,
 }
 
-impl SolveStrategy {
-    pub fn iterator() -> impl Iterator<Item = SolveStrategy> {
-        [SolveStrategy::CheckOnlyPlacement].iter().copied()
+impl SolveStrategyName {
+    pub fn full_strategy_list() -> Vec<Box<dyn SolveStrategy>> {
+        let mut vec: Vec<Box<dyn SolveStrategy>> = Vec::new();
+        vec.push(Box::new(OnlyAvailableCellStrategy));
+        vec.push(Box::new(GroupIntersectionStrategy));
+        vec.push(Box::new(ArrowHasDigitStrategy));
+        vec
     }
 }
 
-pub fn try_solve(solver: &Solver, grid: &Grid) -> Result<BinaryHeap<SolveEvent>, SolveError> {
-    for strategy in SolveStrategy::iterator() {
-        match strategy {
-            SolveStrategy::CheckOnlyPlacement => {
-                let heap = try_check_only_placement(solver, grid)?;
+pub trait SolveStrategy {
+    fn new() -> Self where Self: Sized;
+
+    fn get_name(&self) -> SolveStrategyName;
+    fn try_strategy(&self, solver: &Solver, grid: &Grid) -> Result<BinaryHeap<SolveEvent>, SolveError>;
+}
+
+// Solve strategies should ideally be ordered from least computationally
+// expensive to most expensive. (Maybe also by how likely they are to help?)
+pub struct StrategyManager {
+    strategy_vec: Option<Vec<Box<dyn SolveStrategy>>>,
+    strategy_set: Option<BTreeSet<SolveStrategyName>>,
+}
+
+impl StrategyManager {
+    pub fn new() -> Self {
+        Self {
+            strategy_vec: None,
+            strategy_set: None,
+        }
+    }
+
+    pub fn empty() -> Self {
+        Self {
+            strategy_vec: Some(Vec::new()),
+            strategy_set: Some(BTreeSet::new()),
+        }
+    }
+
+    pub fn singleton(strategy: impl SolveStrategy + 'static) -> Self {
+        let mut strategy_set = BTreeSet::new();
+        strategy_set.insert(strategy.get_name());
+        let mut strategy_vec: Vec<Box<dyn SolveStrategy>> = Vec::new();
+        strategy_vec.push(Box::new(strategy));
+        Self {
+            strategy_vec: Some(strategy_vec),
+            strategy_set: Some(strategy_set),
+        }
+    }
+
+    pub fn add_strategy(&mut self, strategy: impl SolveStrategy + 'static) {
+        if self.strategy_set.is_none() {
+            self.strategy_set = Some(BTreeSet::new());
+            self.strategy_set.as_mut().unwrap().insert(strategy.get_name());
+            self.strategy_vec = Some(vec![Box::new(strategy)]);
+        } else {
+            if !self.strategy_set.as_ref().unwrap().contains(&strategy.get_name()) {
+                self.strategy_set.as_mut().unwrap().insert(strategy.get_name());
+                self.strategy_vec.as_mut().unwrap().push(Box::new(strategy));
+            }
+        }
+    }
+
+    pub fn try_solve(&self, solver: &Solver, grid: &Grid) -> Result<BinaryHeap<SolveEvent>, SolveError> {
+        if let Some(vec) = &self.strategy_vec {
+            for strategy in vec.iter() {
+                let heap = strategy.try_strategy(solver, grid)?;
+                if heap.len() > 0 {
+                    return Ok(heap);
+                }
+            }
+        } else {
+            for strategy in SolveStrategyName::full_strategy_list().iter() {
+                let heap = strategy.try_strategy(solver, grid)?;
                 if heap.len() > 0 {
                     return Ok(heap);
                 }
             }
         }
+        Ok(BinaryHeap::new())
     }
-    Ok(BinaryHeap::new())
-}
-
-fn try_check_only_placement(solver: &Solver, grid: &Grid) -> Result<BinaryHeap<SolveEvent>, SolveError> {
-    let mut heap = BinaryHeap::new();
-    for digit in Digit::iterator() {
-        let row = CellSet::new_row(digit);
-        let events = check_group_only_placement(grid, &row)?;
-        if events.len() > 0 {
-            heap.extend(events);
-        }
-        let col = CellSet::new_column(digit);
-        let events = check_group_only_placement(grid, &col)?;
-        if events.len() > 0 {
-            heap.extend(events);
-        }
-        let box_group = CellSet::new_box(digit);
-        let events = check_group_only_placement(grid, &box_group)?;
-        if events.len() > 0 {
-            heap.extend(events);
-        }
-    }
-    for group in solver.get_extra_regions() {
-        let events = check_group_only_placement(grid, &group)?;
-        if events.len() > 0 {
-            heap.extend(events);
-        }
-    }
-    Ok(heap)
-}
-
-fn check_group_only_placement(grid: &Grid, group: &CellSet) -> Result<Vec<SolveEvent>, SolveError> {
-    if group.size() != GROUP_SIZE {
-        return Err(SolveError::InvalidGroupSize(group.clone()));
-    }
-    let mut possibilities = Vec::new();
-    for coords in group.into_iter() {
-        possibilities.push((coords, grid.get_cell(coords).get_possibilities()));
-    }
-    let mut events = Vec::new();
-    for digit in Digit::iterator() {
-        let mut only_option = Ok(None);
-        for (coords, possible_digits) in possibilities.iter() {
-            if possible_digits.contains(digit) {
-                if only_option.is_ok() {
-                    if  only_option.unwrap() == None {
-                        only_option = Ok(Some(*coords));
-                    } else {
-                        only_option = Err(false);
-                        break;
-                    }
-                }
-            }
-        }
-        if let Ok(Some(coords)) = only_option {
-            events.push(SolveEvent::WriteDigit(coords, digit))
-        }
-    }
-    Ok(events)
 }

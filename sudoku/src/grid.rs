@@ -1,14 +1,14 @@
 use std::fmt::Display;
 use crate::bit_set::BitSet;
 use crate::cell::Cell;
-use crate::cell_set::{CellCoords, CellSet};
+use crate::cell_set::{CellCoords, CellSet, GRID_SIZE};
 use crate::digit::Digit;
 use crate::digit_set::DigitSet;
 
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub struct Grid {
-    cells: [Cell; 81],
+    cells: [Cell; GRID_SIZE as usize],
 }
 
 impl Grid {
@@ -34,8 +34,23 @@ impl Grid {
         &mut self.cells[Self::get_index(coords)]
     }
 
+    pub fn to_str(&self) -> String {
+        let mut string = String::new();
+        for i in  0..(GRID_SIZE as usize) {
+            if i % 9 == 0 && i > 0 {
+                string.push(';');
+            }
+            if self.cells[i].has_digit() {
+                string.push(self.cells[i].get_digit().unwrap().char())
+            } else {
+                string.push('0');
+            }
+        }
+        string
+    }
+
     pub fn is_fully_marked(&self) -> bool {
-        for i in 0..81 {
+        for i in 0..(GRID_SIZE as usize) {
             if self.cells[i].get_digit().is_none() {
                 return false;
             }
@@ -255,6 +270,7 @@ mod tests {
             println!("{}", grid);
         }
         assert!(grid.is_complete());
+        assert_eq!(grid.to_str(), "516384279;428597163;973162548;195726384;637841952;284953716;852479631;761238495;349615827");
 
         let mut bad_grid = grid.clone();
         bad_grid.get_cell_mut(CellCoords(Digit::Nine, Digit::Nine)).set_digit(Digit::One);
