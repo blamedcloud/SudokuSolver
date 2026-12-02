@@ -9,6 +9,7 @@ pub enum SolveError {
     NoPossibleDigits(CellCoords),
     InvalidGroupSize(CellSet),
     ConstraintNotFound(VariantName, usize),
+    ConstraintError,
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]

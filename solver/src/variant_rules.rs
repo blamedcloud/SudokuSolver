@@ -25,8 +25,13 @@ pub trait CellConstraints {
     fn constrains_cell(&self, coords: CellCoords) -> bool;
 
     fn check_constraint(&self, solver: &Solver, grid: &Grid) -> Result<Vec<SolveEvent>, SolveError>;
+
+    fn validate(&self, grid: &Grid) -> bool;
 }
 
+// I used a builder pattern for this struct because I wanted to separate the mutable and immutable
+// parts. This was useful because I wanted to "compile" stuff like vision and full_regions once
+// when the struct is ready to be used rather than need to think about updating them.
 pub struct VariantManager {
     arrows: Option<Vec<ArrowRule>>,
     full_regions: Vec<CellSet>,
@@ -95,6 +100,21 @@ impl VariantManager {
                 }
             }
         }
+    }
+
+    pub fn get_arrows(&self) -> &Option<Vec<ArrowRule>> {
+        &self.arrows
+    }
+
+    pub fn validate(&self, grid: &Grid) -> bool {
+        if let Some(arrows) = self.arrows.as_ref() && arrows.len() > 0 {
+            for arrow in arrows {
+                if !arrow.validate(&grid) {
+                    return false;
+                }
+            }
+        }
+        true
     }
 }
 

@@ -1,27 +1,32 @@
 pub mod only_available_cell;
 pub mod group_intersection;
+pub mod arrow_has_digit;
 
 use std::collections::{BTreeSet, BinaryHeap};
 use sudoku::grid::Grid;
 use crate::solve_error::SolveError;
 use crate::solve_event::SolveEvent;
+use crate::solve_strategy::arrow_has_digit::ArrowHasDigitStrategy;
 use crate::solve_strategy::group_intersection::GroupIntersectionStrategy;
 use crate::solve_strategy::only_available_cell::OnlyAvailableCellStrategy;
 use crate::solver::Solver;
 
 const GROUP_SIZE: u8 = 9; // a full group of every digit has 9 cells
 
-// Solve strategies should ideally be ordered from least computationally
-// expensive to most expensive. (Maybe also by how likely they are to help?)
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
 pub enum SolveStrategyName {
     OnlyAvailableCell,
     GroupIntersection,
+    ArrowHasDigit,
 }
 
 impl SolveStrategyName {
     pub fn full_strategy_list() -> Vec<Box<dyn SolveStrategy>> {
-        vec![Box::new(OnlyAvailableCellStrategy), Box::new(GroupIntersectionStrategy)]
+        let mut vec: Vec<Box<dyn SolveStrategy>> = Vec::new();
+        vec.push(Box::new(OnlyAvailableCellStrategy));
+        vec.push(Box::new(GroupIntersectionStrategy));
+        vec.push(Box::new(ArrowHasDigitStrategy));
+        vec
     }
 }
 
@@ -32,6 +37,8 @@ pub trait SolveStrategy {
     fn try_strategy(&self, solver: &Solver, grid: &Grid) -> Result<BinaryHeap<SolveEvent>, SolveError>;
 }
 
+// Solve strategies should ideally be ordered from least computationally
+// expensive to most expensive. (Maybe also by how likely they are to help?)
 pub struct StrategyManager {
     strategy_vec: Option<Vec<Box<dyn SolveStrategy>>>,
     strategy_set: Option<BTreeSet<SolveStrategyName>>,

@@ -25,6 +25,26 @@ impl ArrowRule {
         }
     }
 
+    pub fn get_nontrivial_groups(&self, solver: &Solver) -> Vec<CellSet> {
+        let mut all_cells = self.arrow_cells.clone();
+        all_cells.insert(self.circle);
+        let mut nontrivial_groups = Vec::new();
+        for region in solver.get_full_regions() {
+            let intersection = CellSet::intersection(&all_cells, &region);
+            // a region is non-trivial if it contains at least two arrow cells.
+            if intersection.size() > 2 || (intersection.size() == 2 && !intersection.contains(self.circle)) {
+                nontrivial_groups.push(region.clone());
+            }
+        }
+        nontrivial_groups
+    }
+
+    pub fn get_intersection(&self, region: &CellSet) -> CellSet {
+        let mut all_cells = self.arrow_cells.clone();
+        all_cells.insert(self.circle);
+        CellSet::intersection(&all_cells, region)
+    }
+
     pub fn get_valid_options(&self, solver: &Solver, grid: &Grid) -> Vec<BTreeMap<CellCoords, Digit>> {
         if self.arrow_cells.size() == 0 {
             return Vec::new();
@@ -134,6 +154,22 @@ impl CellConstraints for ArrowRule {
             }
         }
         Ok(events)
+    }
+
+    fn validate(&self, grid: &Grid) -> bool {
+        let mut total = 0;
+        for coord in self.arrow_cells.into_iter() {
+            if grid.get_cell(coord).has_digit() {
+                total += grid.get_cell(coord).get_digit().unwrap().number();
+            } else {
+                return false;
+            }
+        }
+        if !grid.get_cell(self.circle).has_digit() {
+            false
+        } else {
+            total == grid.get_cell(self.circle).get_digit().unwrap().number()
+        }
     }
 }
 

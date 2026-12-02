@@ -24,6 +24,14 @@ impl CellSet {
         }
     }
 
+    pub fn from_indices(indices: impl Iterator<Item = u8>) -> Self {
+        let mut cells = Self::new();
+        for index in indices {
+            CellCoords::from_u8(index).map(|coords| cells.insert(coords));
+        }
+        cells
+    }
+
     pub fn single(coords: CellCoords) -> Self {
         let mut cells = Self::new();
         cells.insert(coords);

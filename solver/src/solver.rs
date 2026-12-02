@@ -188,13 +188,17 @@ impl Solver {
 
 #[cfg(test)]
 mod tests {
+    use sudoku::cell_set::{CellCoords, CellSet};
+    use sudoku::digit::Digit;
     use sudoku::grid::Grid;
     use crate::given_digit::GivensManager;
+    use crate::solve_strategy::arrow_has_digit::ArrowHasDigitStrategy;
     use crate::solve_strategy::StrategyManager;
     use crate::solve_strategy::group_intersection::GroupIntersectionStrategy;
     use crate::solve_strategy::only_available_cell::OnlyAvailableCellStrategy;
     use crate::solver::Solver;
-
+    use crate::variant_rules::arrow_rule::ArrowRule;
+    use crate::variant_rules::variant_builder::VariantBuilder;
 
     fn test_classic(input: &str, sm: Option<StrategyManager>, show: bool) -> Grid {
         let givens = GivensManager::parse_givens(input);
@@ -365,5 +369,46 @@ mod tests {
         assert!(grid.is_valid());
         assert!(grid.is_fully_marked());
         assert!(grid.is_complete());
+    }
+
+    #[test]
+    fn test_arrow1() {
+        let mut vb = VariantBuilder::new();
+        let circle1 = CellCoords::new(Digit::Two, Digit::Eight);
+        let arrow1 = CellSet::from_indices([7,8].iter().cloned());
+        vb.add_arrow_rule(ArrowRule::new(circle1, arrow1));
+        let circle2 = CellCoords::new(Digit::Four, Digit::Six);
+        let arrow2 = CellSet::from_indices([11,21,22,23].iter().cloned());
+        vb.add_arrow_rule(ArrowRule::new(circle2, arrow2));
+        let circle3 = CellCoords::new(Digit::Five, Digit::Four);
+        let arrow3 = CellSet::from_indices([37,46,47,48].iter().cloned());
+        vb.add_arrow_rule(ArrowRule::new(circle3, arrow3));
+        let circle4 = CellCoords::new(Digit::Seven, Digit::Eight);
+        let arrow4 = CellSet::from_indices([26,34,44,53].iter().cloned());
+        vb.add_arrow_rule(ArrowRule::new(circle4, arrow4));
+        let circle5 = CellCoords::new(Digit::Eight, Digit::One);
+        let arrow5 = CellSet::from_indices([73,65,66,75].iter().cloned());
+        vb.add_arrow_rule(ArrowRule::new(circle5, arrow5));
+        let circle6 = CellCoords::new(Digit::Eight, Digit::Seven);
+        let arrow6 = CellSet::from_indices([58,68].iter().cloned());
+        vb.add_arrow_rule(ArrowRule::new(circle6, arrow6));
+
+        let vm = vb.into();
+
+        let mut sm = StrategyManager::empty();
+        sm.add_strategy(OnlyAvailableCellStrategy);
+        sm.add_strategy(GroupIntersectionStrategy);
+        sm.add_strategy(ArrowHasDigitStrategy);
+
+        let mut solver = Solver::new();
+        solver.set_variant_manager(vm);
+        solver.set_strategy_manager(sm);
+
+        let result = solver.solve();
+        assert!(result.is_ok());
+        let grid = result.unwrap();
+        assert_eq!(grid.to_str(), "264987135;371562489;598431672;457619328;629843751;813275964;186724593;942356817;735198246");
+        assert!(grid.is_complete());
+        assert!(solver.get_variant_manager().validate(&grid));
     }
 }
