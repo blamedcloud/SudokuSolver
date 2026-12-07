@@ -10,6 +10,8 @@ pub enum SolveError {
     InvalidGroupSize(CellSet),
     ConstraintNotFound(VariantName, usize),
     ConstraintError,
+    StrategyError,
+    ColorError,
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]

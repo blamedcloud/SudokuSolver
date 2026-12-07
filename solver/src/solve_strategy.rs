@@ -2,6 +2,8 @@ pub mod only_available_cell;
 pub mod group_intersection;
 pub mod arrow_has_digit;
 pub mod arrow_pairs;
+pub mod region_subgroup;
+pub mod pair_vision_overlap;
 
 use std::collections::{BTreeSet, BinaryHeap};
 use sudoku::grid::Grid;
@@ -11,6 +13,8 @@ use crate::solve_strategy::arrow_has_digit::ArrowHasDigitStrategy;
 use crate::solve_strategy::arrow_pairs::ArrowPairStrategy;
 use crate::solve_strategy::group_intersection::GroupIntersectionStrategy;
 use crate::solve_strategy::only_available_cell::OnlyAvailableCellStrategy;
+use crate::solve_strategy::pair_vision_overlap::PairVisionOverlapStrategy;
+use crate::solve_strategy::region_subgroup::RegionSubGroupStrategy;
 use crate::solver::Solver;
 
 const GROUP_SIZE: u8 = 9; // a full group of every digit has 9 cells
@@ -19,6 +23,8 @@ const GROUP_SIZE: u8 = 9; // a full group of every digit has 9 cells
 pub enum SolveStrategyName {
     OnlyAvailableCell,
     GroupIntersection,
+    RegionSubGroup,
+    PairVisionOverlap,
     ArrowHasDigit,
     ArrowPairs,
 }
@@ -28,6 +34,8 @@ impl SolveStrategyName {
         let mut vec: Vec<Box<dyn SolveStrategy>> = Vec::new();
         vec.push(Box::new(OnlyAvailableCellStrategy));
         vec.push(Box::new(GroupIntersectionStrategy));
+        vec.push(Box::new(RegionSubGroupStrategy));
+        vec.push(Box::new(PairVisionOverlapStrategy));
         vec.push(Box::new(ArrowHasDigitStrategy));
         vec.push(Box::new(ArrowPairStrategy));
         vec
