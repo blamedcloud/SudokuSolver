@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::marker::PhantomData;
 use std::ops::{BitAnd, BitOr};
 
@@ -50,6 +51,17 @@ where
         let mut new_right = right.clone();
         new_right.remove_all(&intersection);
         (new_left, new_right)
+    }
+
+    fn standard_cmp(&self, other: &Self) -> Ordering
+    where T: Ord + Copy
+    {
+        let size_cmp = self.size().cmp(&other.size());
+        if size_cmp == Ordering::Equal {
+            self.get_data().cmp(&other.get_data())
+        } else {
+            size_cmp
+        }
     }
 }
 

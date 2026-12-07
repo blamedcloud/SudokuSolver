@@ -87,23 +87,13 @@ impl CellSet {
 
 impl PartialOrd for CellSet {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        let size_cmp = self.size().cmp(&other.size());
-        if size_cmp == Ordering::Equal {
-            Some(self.get_data().cmp(&other.get_data()))
-        } else {
-            Some(size_cmp)
-        }
+        Some(self.standard_cmp(other))
     }
 }
 
 impl Ord for CellSet {
     fn cmp(&self, other: &Self) -> Ordering {
-        let size_cmp = self.size().cmp(&other.size());
-        if size_cmp == Ordering::Equal {
-            self.get_data().cmp(&other.get_data())
-        } else {
-            size_cmp
-        }
+        self.standard_cmp(other)
     }
 }
 
@@ -290,7 +280,7 @@ mod tests {
     #[test]
     fn test_coords_indexing() {
         for i in 0..GRID_SIZE {
-            let coords = CellCoords::from_u8(i as u8);
+            let coords = CellCoords::from_u8(i);
             assert!(coords.is_some());
             assert_eq!(i, coords.unwrap().get_index() as u8);
         }

@@ -61,23 +61,13 @@ impl DigitSet {
 
 impl PartialOrd for DigitSet {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        let size_cmp = self.size().cmp(&other.size());
-        if size_cmp == Ordering::Equal {
-            Some(self.get_data().cmp(&other.get_data()))
-        } else {
-            Some(size_cmp)
-        }
+        Some(self.standard_cmp(other))
     }
 }
 
 impl Ord for DigitSet {
     fn cmp(&self, other: &Self) -> Ordering {
-        let size_cmp = self.size().cmp(&other.size());
-        if size_cmp == Ordering::Equal {
-            self.get_data().cmp(&other.get_data())
-        } else {
-            size_cmp
-        }
+        self.standard_cmp(other)
     }
 }
 

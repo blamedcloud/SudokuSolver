@@ -1,20 +1,30 @@
+use std::collections::BTreeMap;
 use std::fmt::Display;
-use crate::bit_set::BitSet;
-use crate::cell::Cell;
+use crate::bit_set::{BitSet, IterHelp};
+use crate::cell::{Cell, DigitData};
 use crate::cell_set::{CellCoords, CellSet, GRID_SIZE};
+use crate::color::{Color, ColorSet, ColorType};
 use crate::digit::Digit;
 use crate::digit_set::DigitSet;
 
 
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Grid {
     cells: [Cell; GRID_SIZE as usize],
+    used_colors: ColorSet,
+    color_digits: BTreeMap<Color, DigitData>,
+    type_by_color: BTreeMap<Color, ColorType>,
+    colors_by_type: BTreeMap<ColorType, ColorSet>,
 }
 
 impl Grid {
     pub fn new() -> Self {
         Self {
-            cells: std::array::from_fn(|_| Cell::new())
+            cells: std::array::from_fn(|_| Cell::new()),
+            used_colors: ColorSet::new(),
+            color_digits: BTreeMap::new(),
+            type_by_color: BTreeMap::new(),
+            colors_by_type: BTreeMap::new(),
         }
     }
 
@@ -32,6 +42,92 @@ impl Grid {
 
     pub fn get_cell_mut(&mut self, coords: CellCoords) -> &mut Cell {
         &mut self.cells[Self::get_index(coords)]
+    }
+
+    pub fn get_next_color(&self) -> Color {
+        if self.used_colors.size() == 0 {
+            Color::first()
+        } else {
+            self.used_colors.last().unwrap().next()
+        }
+    }
+
+    pub fn add_new_color(&mut self, color_type: ColorType, digit_data: DigitData) -> Color {
+        let color = self.get_next_color();
+        self.used_colors.insert(color);
+        self.type_by_color.insert(color, color_type);
+        if self.colors_by_type.contains_key(&color_type) {
+            self.colors_by_type.get_mut(&color_type).unwrap().insert(color);
+        } else {
+            self.colors_by_type.insert(color_type, ColorSet::single(color));
+        }
+        self.color_digits.insert(color, digit_data);
+        for cell in self.cells.iter_mut() {
+            if cell.get_digit_data().merge(&digit_data).is_some() {
+                cell.get_color_data_mut().add_possible_color(color);
+            }
+        }
+        color
+    }
+
+    pub fn remove_color(&mut self, color: Color) -> Option<(DigitData, ColorType, CellSet)> {
+        if self.used_colors.contains(color) {
+            self.used_colors.remove(color);
+            let digit_data = self.color_digits.remove(&color).unwrap();
+            let color_type = self.type_by_color.remove(&color).unwrap();
+            if self.colors_by_type.get(&color_type).unwrap().size() == 1 {
+                self.colors_by_type.remove(&color_type);
+            } else {
+                self.colors_by_type.get_mut(&color_type).unwrap().remove(color);
+            }
+            let mut cells = CellSet::new();
+            for i in 0..GRID_SIZE {
+                let coords = CellCoords::from_u8(i).unwrap();
+                if self.get_cell_mut(coords).get_color_data_mut().delete_color(color) {
+                    cells.insert(coords)
+                }
+            }
+            Some((digit_data, color_type, cells))
+        } else {
+            None
+        }
+    }
+
+    pub fn has_exact_digit_color(&self) -> bool {
+        self.colors_by_type.get(&ColorType::ExactDigit).is_some_and(|cs| cs.size() > 0)
+    }
+
+    pub fn is_exact_digit_color(&self, color: &Color) -> bool {
+        self.type_by_color.get(color).is_some_and(|t| *t == ColorType::ExactDigit)
+    }
+
+    pub fn get_used_colors(&self) -> &ColorSet {
+        &self.used_colors
+    }
+
+    pub fn get_color_digits(&self) -> &BTreeMap<Color, DigitData> {
+        &self.color_digits
+    }
+
+    pub fn update_color_digits(&mut self, color: Color, digit_data: DigitData) {
+        self.color_digits.insert(color, digit_data);
+    }
+
+    pub fn get_colors_by_type(&self) -> &BTreeMap<ColorType, ColorSet> {
+        &self.colors_by_type
+    }
+
+    pub fn get_color_type(&self, color: Color) -> Option<ColorType> {
+        self.type_by_color.get(&color).cloned()
+    }
+
+    pub fn has_same_exact_digit_color(&self, cell1: &CellCoords, cell2: &CellCoords) -> bool {
+        if !self.has_exact_digit_color() {
+            return false;
+        }
+        let exact_digit_colors = self.get_colors_by_type().get(&ColorType::ExactDigit).unwrap();
+        let shared_colors = ColorSet::intersection(self.get_cell(*cell1).get_color_data().get_actual_colors(), self.get_cell(*cell2).get_color_data().get_actual_colors());
+        ColorSet::intersection(exact_digit_colors, &shared_colors).size() > 0
     }
 
     pub fn to_str(&self) -> String {

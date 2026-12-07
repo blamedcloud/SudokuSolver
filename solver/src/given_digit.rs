@@ -43,6 +43,10 @@ impl GivensManager {
         }
     }
 
+    pub fn add_given(&mut self, given_digit: GivenDigit) {
+        self.given_digits.push(given_digit);
+    }
+
     pub fn parse_givens(input: &str) -> Result<Self, SolveError> {
         let mut givens = Vec::new();
         let lines: Vec<&str> = input.split(';').collect();

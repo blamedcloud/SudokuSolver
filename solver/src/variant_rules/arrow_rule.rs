@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use sudoku::bit_set::BitSet;
+use sudoku::cell::DigitData;
 use sudoku::cell_set::{CellCoords, CellSet};
+use sudoku::color::{Color, ColorSet, ColorType};
 use sudoku::digit::Digit;
 use sudoku::digit_set::DigitSet;
 use sudoku::grid::Grid;
@@ -17,12 +19,27 @@ pub struct ArrowRule {
     arrow_cells: CellSet,
 }
 
+pub type ArrowOptions = Vec<BTreeMap<CellCoords, Digit>>;
+
 impl ArrowRule {
     pub fn new(circle: CellCoords, arrow_cells: CellSet) -> Self {
         Self {
             circle,
             arrow_cells,
         }
+    }
+
+    pub fn get_unfilled_cells(&self, grid: &Grid) -> CellSet {
+        let mut unfilled_cells = CellSet::new();
+        if !grid.get_cell(self.circle).has_digit() {
+            unfilled_cells.insert(self.circle);
+        }
+        for coord in self.arrow_cells.into_iter() {
+            if !grid.get_cell(coord).has_digit() {
+                unfilled_cells.insert(coord);
+            }
+        }
+        unfilled_cells
     }
 
     pub fn get_nontrivial_groups(&self, solver: &Solver) -> Vec<CellSet> {
@@ -45,15 +62,18 @@ impl ArrowRule {
         CellSet::intersection(&all_cells, region)
     }
 
-    pub fn get_valid_options(&self, solver: &Solver, grid: &Grid) -> Vec<BTreeMap<CellCoords, Digit>> {
+    pub fn get_valid_options(&self, solver: &Solver, grid: &Grid) -> ArrowOptions {
         if self.arrow_cells.size() == 0 {
             return Vec::new();
         }
         let mut options = Vec::new();
         let cells: Vec<CellCoords> = self.arrow_cells.clone().into_iter().collect();
-        let max_sum = grid.get_cell(self.circle).get_possibilities().last().unwrap().number();
+        let max_sum = match grid.get_cell(self.circle).get_digit_data() {
+            DigitData::HasDigit(digit) => digit.number(),
+            DigitData::Undetermined(digits) => digits.last().unwrap().number()
+        };
         let index = 0;
-        for digit in grid.get_cell(cells[index]).get_possibilities().into_iter() {
+        for digit in grid.get_cell(cells[index]).get_digit_iter() {
             let partial_sum = digit.number();
             if partial_sum + ((cells.len() - 1) as u8) <= max_sum {
                 let mut option = BTreeMap::new();
@@ -66,24 +86,27 @@ impl ArrowRule {
             }
         }
         // now add the circle to every option
+        let has_color = grid.has_exact_digit_color();
         let mut complete_options = Vec::new();
         for mut map in options.into_iter() {
             let mut sum = 0;
             for digit in map.values() {
                 sum += digit.number();
             }
-            if let Some(digit) = Digit::from_u8(sum) && grid.get_cell(self.circle).get_possibilities().contains(digit) {
+            if let Some(digit) = Digit::from_u8(sum) && grid.get_cell(self.circle).check_digit(digit) {
                 map.insert(self.circle, digit);
-                complete_options.push(map);
+                if !has_color || self.validate_option_colors(&map, grid) {
+                    complete_options.push(map);
+                }
             }
         }
         complete_options
     }
 
-    fn get_valid_suboptions(&self, solver: &Solver, grid: &Grid, cells: &Vec<CellCoords>, index: usize, partial_option: BTreeMap<CellCoords, Digit>, partial_sum: u8, max_sum: u8) -> Vec<BTreeMap<CellCoords, Digit>> {
+    fn get_valid_suboptions(&self, solver: &Solver, grid: &Grid, cells: &Vec<CellCoords>, index: usize, partial_option: BTreeMap<CellCoords, Digit>, partial_sum: u8, max_sum: u8) -> ArrowOptions {
         let current_coords = cells[index];
         let mut options = Vec::new();
-        for digit in grid.get_cell(current_coords).get_possibilities().into_iter() {
+        for digit in grid.get_cell(current_coords).get_digit_iter(){
             let mut skip_digit = false;
             for (coords, old_digit) in partial_option.iter() {
                 if digit == *old_digit && solver.get_variant_manager().see_each_other(current_coords, *coords) {
@@ -108,6 +131,90 @@ impl ArrowRule {
             }
         }
         options
+    }
+
+    fn validate_option_colors(&self, option: &BTreeMap<CellCoords, Digit>, grid: &Grid) -> bool {
+        let exact_digit_colors = grid.get_colors_by_type().get(&ColorType::ExactDigit).unwrap();
+        let mut colored_cells: BTreeMap<Color, CellSet> = BTreeMap::new();
+        for cell in option.keys() {
+            let colors = ColorSet::intersection(exact_digit_colors, grid.get_cell(*cell).get_color_data().get_actual_colors());
+            if colors.size() > 1 {
+                return false;
+            } else if colors.size() == 1 {
+                let color = colors.first().unwrap();
+                if colored_cells.contains_key(&color) {
+                    colored_cells.get_mut(&color).unwrap().insert(*cell);
+                } else {
+                    colored_cells.insert(color, CellSet::single(*cell));
+                }
+            }
+        }
+        for (_, cells) in colored_cells.iter() {
+            if cells.size() > 1 {
+                let mut digit = None;
+                for cell in cells.into_iter() {
+                    if digit.is_none() {
+                        digit = Some(*option.get(&cell).unwrap());
+                    } else {
+                        if digit.unwrap() != *option.get(&cell).unwrap() {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    fn handle_1cell_arrow(&self, grid: &Grid) -> Result<Vec<SolveEvent>, SolveError> {
+        if self.arrow_cells.size() != 1 {
+            return Err(SolveError::ConstraintError);
+        }
+        let arrow_cell = self.arrow_cells.first().unwrap();
+        let circle_data = grid.get_cell(self.circle).get_digit_data();
+        let arrow_data = grid.get_cell(arrow_cell).get_digit_data();
+        let merge = circle_data.merge(&arrow_data).ok_or(SolveError::ConstraintError)?;
+        let mut events = SolveEvent::add_digit_data_merge_events(self.circle, &merge, grid)?;
+        events.extend(SolveEvent::add_digit_data_merge_events(arrow_cell, &merge, grid)?);
+        let unfilled_cells = self.get_unfilled_cells(grid);
+        if unfilled_cells.size() == 2 {
+            let shared_colors = ColorSet::intersection(grid.get_cell(self.circle).get_color_data().get_actual_colors(), grid.get_cell(arrow_cell).get_color_data().get_actual_colors());
+            if shared_colors.size() == 0 {
+                events.push(SolveEvent::NewColor(ColorType::ExactDigit, unfilled_cells));
+            } else {
+                let exact_digit_colors = grid.get_colors_by_type().get(&ColorType::ExactDigit);
+                if exact_digit_colors.is_some() {
+                    if ColorSet::intersection(&shared_colors, exact_digit_colors.unwrap()).size() == 0 {
+                        events.push(SolveEvent::NewColor(ColorType::ExactDigit, unfilled_cells));
+                    }
+                } else {
+                    events.push(SolveEvent::NewColor(ColorType::ExactDigit, unfilled_cells));
+                }
+            }
+        }
+        Ok(events)
+    }
+
+    pub fn create_events(options: &ArrowOptions, grid: &Grid) -> Result<Vec<SolveEvent>, SolveError> {
+        if options.is_empty() {
+            return Err(SolveError::ConstraintError);
+        }
+        let mut events = Vec::new();
+        let mut cell_possibilities = BTreeMap::new();
+        for coords in options[0].keys() {
+            cell_possibilities.insert(*coords, DigitSet::new());
+        }
+        for option in options {
+            for (coord, digit) in option {
+                cell_possibilities.get_mut(&coord).unwrap().insert(*digit);
+            }
+        }
+        for (coord, digits) in cell_possibilities {
+            if !grid.get_cell(coord).matches_possibilities(&digits) {
+                events.push(SolveEvent::RemoveDigitPossibilities(coord, digits.complement()));
+            }
+        }
+        Ok(events)
     }
 }
 
@@ -136,24 +243,12 @@ impl CellConstraints for ArrowRule {
     }
 
     fn check_constraint(&self, solver: &Solver, grid: &Grid) -> Result<Vec<SolveEvent>, SolveError> {
-        let mut events = Vec::new();
-        let mut cell_possibilities = BTreeMap::new();
-        cell_possibilities.insert(self.circle, DigitSet::new());
-        for coords in self.arrow_cells.into_iter() {
-            cell_possibilities.insert(coords, DigitSet::new());
+        if self.arrow_cells.size() > 1 {
+            let valid_options = self.get_valid_options(solver, grid);
+            ArrowRule::create_events(&valid_options, grid)
+        } else {
+            self.handle_1cell_arrow(grid)
         }
-        let valid_options = self.get_valid_options(solver, grid);
-        for option in valid_options {
-            for (coord, digit) in option {
-                cell_possibilities.get_mut(&coord).unwrap().insert(digit);
-            }
-        }
-        for (coord, digits) in cell_possibilities {
-            if grid.get_cell(coord).get_possibilities() != &digits {
-                events.push(SolveEvent::RemovePossibilities(coord, digits.complement()));
-            }
-        }
-        Ok(events)
     }
 
     fn validate(&self, grid: &Grid) -> bool {
@@ -177,7 +272,9 @@ impl CellConstraints for ArrowRule {
 mod tests {
     use std::collections::{BTreeMap, BinaryHeap};
     use sudoku::bit_set::BitSet;
+    use sudoku::cell::DigitData;
     use sudoku::cell_set::{CellCoords, CellSet};
+    use sudoku::color::ColorType;
     use sudoku::digit::Digit;
     use sudoku::digit_set::DigitSet;
     use sudoku::grid::Grid;
@@ -214,8 +311,8 @@ mod tests {
             assert!(possible_options.contains(&option));
         }
 
-        grid.get_cell_mut(circle).remove_possibilities(DigitSet::single(Digit::Seven));
-        grid.get_cell_mut(arrow_cells.first().unwrap()).remove_possibilities(DigitSet::single(Digit::Three));
+        grid.get_cell_mut(circle).remove_digit_possibilities(DigitSet::single(Digit::Seven));
+        grid.get_cell_mut(arrow_cells.first().unwrap()).remove_digit_possibilities(DigitSet::single(Digit::Three));
 
         let possible_options = arrow.get_valid_options(&solver, &grid);
         assert_eq!(possible_options.len(), 7);
@@ -223,11 +320,12 @@ mod tests {
         let result = arrow.check_constraint(&solver, &grid);
         assert!(result.is_ok());
         let events = result.unwrap();
-        assert_eq!(events.len(), 2);
+        assert_eq!(events.len(), 3);
         let mut heap = BinaryHeap::from(events);
-        let ds37 = DigitSet::from_data(136);
-        assert_eq!(heap.pop().unwrap(), SolveEvent::RemovePossibilities(arrow_cells.first().unwrap(), ds37));
-        assert_eq!(heap.pop().unwrap(), SolveEvent::RemovePossibilities(circle, ds37));
+        let cells = CellSet::from_indices([20, 30].iter().cloned());
+        assert_eq!(heap.pop().unwrap(), SolveEvent::RemoveDigitPossibilities(arrow_cells.first().unwrap(), DigitSet::single(Digit::Seven)));
+        assert_eq!(heap.pop().unwrap(), SolveEvent::RemoveDigitPossibilities(circle, DigitSet::single(Digit::Three)));
+        assert_eq!(heap.pop().unwrap(), SolveEvent::NewColor(ColorType::ExactDigit, cells));
     }
 
     #[test]
@@ -255,9 +353,9 @@ mod tests {
         let mut heap = BinaryHeap::from(events);
         let ds12 = DigitSet::from_data(6);
         let ds9 = DigitSet::single(Digit::Nine);
-        assert_eq!(heap.pop().unwrap(), SolveEvent::RemovePossibilities(arrow_cell2, ds9));
-        assert_eq!(heap.pop().unwrap(), SolveEvent::RemovePossibilities(arrow_cell1, ds9));
-        assert_eq!(heap.pop().unwrap(), SolveEvent::RemovePossibilities(circle, ds12));
+        assert_eq!(heap.pop().unwrap(), SolveEvent::RemoveDigitPossibilities(arrow_cell2, ds9));
+        assert_eq!(heap.pop().unwrap(), SolveEvent::RemoveDigitPossibilities(arrow_cell1, ds9));
+        assert_eq!(heap.pop().unwrap(), SolveEvent::RemoveDigitPossibilities(circle, ds12));
 
         grid.get_cell_mut(circle).set_digit(Digit::Six);
         let possible_options = arrow.get_valid_options(&solver, &grid);
@@ -269,8 +367,8 @@ mod tests {
         assert_eq!(events.len(), 2);
         let mut heap = BinaryHeap::from(events);
         let ds36789 = DigitSet::from_data(968);
-        assert_eq!(heap.pop().unwrap(), SolveEvent::RemovePossibilities(arrow_cell2, ds36789));
-        assert_eq!(heap.pop().unwrap(), SolveEvent::RemovePossibilities(arrow_cell1, ds36789));
+        assert_eq!(heap.pop().unwrap(), SolveEvent::RemoveDigitPossibilities(arrow_cell2, ds36789));
+        assert_eq!(heap.pop().unwrap(), SolveEvent::RemoveDigitPossibilities(arrow_cell1, ds36789));
     }
 
     #[test]
@@ -299,10 +397,10 @@ mod tests {
         let mut heap = BinaryHeap::from(events);
         let ds12345 = DigitSet::from_data(62);
         let ds789 = DigitSet::from_data(896);
-        assert_eq!(heap.pop().unwrap(), SolveEvent::RemovePossibilities(arrow_cell3, ds789));
-        assert_eq!(heap.pop().unwrap(), SolveEvent::RemovePossibilities(arrow_cell2, ds789));
-        assert_eq!(heap.pop().unwrap(), SolveEvent::RemovePossibilities(arrow_cell1, ds789));
-        assert_eq!(heap.pop().unwrap(), SolveEvent::RemovePossibilities(circle, ds12345));
+        assert_eq!(heap.pop().unwrap(), SolveEvent::RemoveDigitPossibilities(arrow_cell3, ds789));
+        assert_eq!(heap.pop().unwrap(), SolveEvent::RemoveDigitPossibilities(arrow_cell2, ds789));
+        assert_eq!(heap.pop().unwrap(), SolveEvent::RemoveDigitPossibilities(arrow_cell1, ds789));
+        assert_eq!(heap.pop().unwrap(), SolveEvent::RemoveDigitPossibilities(circle, ds12345));
 
         grid.get_cell_mut(arrow_cell2).set_digit(Digit::Five);
         let possible_options = arrow.get_valid_options(&solver, &grid);
@@ -315,8 +413,45 @@ mod tests {
         let mut heap = BinaryHeap::from(events);
         let ds456789 = DigitSet::from_data(1008);
         let ds1234567 = DigitSet::from_data(254);
-        assert_eq!(heap.pop().unwrap(), SolveEvent::RemovePossibilities(arrow_cell3, ds456789));
-        assert_eq!(heap.pop().unwrap(), SolveEvent::RemovePossibilities(arrow_cell1, ds456789));
-        assert_eq!(heap.pop().unwrap(), SolveEvent::RemovePossibilities(circle, ds1234567));
+        assert_eq!(heap.pop().unwrap(), SolveEvent::RemoveDigitPossibilities(arrow_cell3, ds456789));
+        assert_eq!(heap.pop().unwrap(), SolveEvent::RemoveDigitPossibilities(arrow_cell1, ds456789));
+        assert_eq!(heap.pop().unwrap(), SolveEvent::RemoveDigitPossibilities(circle, ds1234567));
+    }
+
+    #[test]
+    fn test_colored_arrow() {
+        let circle = CellCoords::new(Digit::Two, Digit::Five);
+        let arrow_cell1 = CellCoords::new(Digit::Three, Digit::Six);
+        let arrow_cell2 = CellCoords::new(Digit::Four, Digit::Seven);
+        let arrow_cell3 = CellCoords::new(Digit::Five, Digit::Eight);
+        let mut arrow_cells = CellSet::new();
+        arrow_cells.insert(arrow_cell1);
+        arrow_cells.insert(arrow_cell2);
+        arrow_cells.insert(arrow_cell3);
+        let arrow = ArrowRule::new(circle, arrow_cells);
+        let solver = solver_from_arrow(arrow);
+
+        let mut grid = Grid::new();
+        let color = grid.add_new_color(ColorType::ExactDigit, DigitData::Undetermined(DigitSet::full()));
+        grid.get_cell_mut(arrow_cell1).get_color_data_mut().add_actual_color(color);
+        grid.get_cell_mut(arrow_cell3).get_color_data_mut().add_actual_color(color);
+        assert!(grid.has_exact_digit_color());
+
+        let possible_options = arrow.get_valid_options(&solver, &grid);
+        // 6 (double 1) + 4 (double 2) + 2 (double 3) + 1 (double 4) = 13
+        assert_eq!(possible_options.len(), 13);
+
+        let result = arrow.check_constraint(&solver, &grid);
+        assert!(result.is_ok());
+        let events = result.unwrap();
+        assert_eq!(events.len(), 4);
+        let mut heap = BinaryHeap::from(events);
+        let ds56789 = DigitSet::from_data(992);
+        let ds89 = DigitSet::from_data(768);
+        let ds123 = DigitSet::from_data(14);
+        assert_eq!(heap.pop().unwrap(), SolveEvent::RemoveDigitPossibilities(arrow_cell3, ds56789));
+        assert_eq!(heap.pop().unwrap(), SolveEvent::RemoveDigitPossibilities(arrow_cell2, ds89));
+        assert_eq!(heap.pop().unwrap(), SolveEvent::RemoveDigitPossibilities(arrow_cell1, ds56789));
+        assert_eq!(heap.pop().unwrap(), SolveEvent::RemoveDigitPossibilities(circle, ds123));
     }
 }

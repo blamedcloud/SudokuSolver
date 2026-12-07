@@ -1,14 +1,13 @@
-use std::collections::{BTreeMap, BinaryHeap};
+use std::collections::BinaryHeap;
 use sudoku::bit_set::BitSet;
 use sudoku::cell_set::{CellCoords, CellSet};
-use sudoku::digit::Digit;
 use sudoku::digit_set::DigitSet;
 use sudoku::grid::Grid;
 use crate::solve_error::SolveError;
 use crate::solve_event::SolveEvent;
 use crate::solve_strategy::{SolveStrategy, SolveStrategyName};
 use crate::solver::Solver;
-use crate::variant_rules::arrow_rule::ArrowRule;
+use crate::variant_rules::arrow_rule::{ArrowOptions, ArrowRule};
 
 pub struct ArrowHasDigitStrategy;
 
@@ -45,7 +44,7 @@ impl SolveStrategy for ArrowHasDigitStrategy {
 }
 
 impl ArrowHasDigitStrategy {
-    fn check_arrow_region(&self, grid: &Grid, arrow: &ArrowRule, region: &CellSet, possibilities: &Vec<BTreeMap<CellCoords, Digit>>) -> Result<Vec<SolveEvent>, SolveError> {
+    fn check_arrow_region(&self, grid: &Grid, arrow: &ArrowRule, region: &CellSet, possibilities: &ArrowOptions) -> Result<Vec<SolveEvent>, SolveError> {
         let intersection_set = arrow.get_intersection(region);
         let intersection_vec: Vec<CellCoords> = intersection_set.into_iter().collect();
         // find any digit(s) that are required to go in the intersection to fill the arrow
@@ -72,9 +71,9 @@ impl ArrowHasDigitStrategy {
             remainder.remove_all(&intersection_set);
             for coords in remainder.into_iter() {
                 if !grid.get_cell(coords).has_digit() {
-                    let cell_possibilities = grid.get_cell(coords).get_possibilities();
+                    let cell_possibilities = grid.get_cell(coords).get_possible_digits().unwrap();
                     if DigitSet::intersection(&cell_possibilities, &required_digits).size() > 0 {
-                        events.push(SolveEvent::RemovePossibilities(coords, required_digits.clone()));
+                        events.push(SolveEvent::RemoveDigitPossibilities(coords, required_digits.clone()));
                     }
                 }
             }
