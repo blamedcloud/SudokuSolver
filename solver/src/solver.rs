@@ -353,6 +353,7 @@ mod tests {
     use crate::solve_strategy::only_available_cell::OnlyAvailableCellStrategy;
     use crate::solve_strategy::pair_vision_overlap::PairVisionOverlapStrategy;
     use crate::solve_strategy::region_subgroup::RegionSubGroupStrategy;
+    use crate::solve_strategy::triple_vision_overlap::TripleVisionOverlapStrategy;
     use crate::solver::Solver;
     use crate::variant_rules::arrow_rule::ArrowRule;
     use crate::variant_rules::variant_builder::VariantBuilder;
@@ -523,6 +524,34 @@ mod tests {
         let mut sm = Some(StrategyManager::singleton(OnlyAvailableCellStrategy));
         sm.as_mut().unwrap().add_strategy(GroupIntersectionStrategy);
         let grid = test_classic(input, sm, false);
+        assert!(grid.is_valid());
+        assert!(grid.is_fully_marked());
+        assert!(grid.is_complete());
+    }
+
+    #[test]
+    fn test_hard3() {
+        let input = "605004790;080000064;070900508;904000086;700000005;058000000;006008007;000150000;000020040";
+        let mut sm = StrategyManager::singleton(OnlyAvailableCellStrategy);
+        sm.add_strategy(GroupIntersectionStrategy);
+        sm.add_strategy(RegionSubGroupStrategy);
+        sm.add_strategy(PairVisionOverlapStrategy);
+        sm.add_strategy(TripleVisionOverlapStrategy);
+        let grid = test_classic(input, Some(sm), false);
+        assert!(grid.is_valid());
+        assert!(grid.is_fully_marked());
+        assert!(grid.is_complete());
+    }
+
+    #[test]
+    fn test_hard4() {
+        let input = "405870000;067900000;089000000;600001000;050060004;002000065;000300456;500080790;090007008";
+        let mut sm = StrategyManager::singleton(OnlyAvailableCellStrategy);
+        sm.add_strategy(GroupIntersectionStrategy);
+        sm.add_strategy(RegionSubGroupStrategy);
+        sm.add_strategy(PairVisionOverlapStrategy);
+        sm.add_strategy(TripleVisionOverlapStrategy);
+        let grid = test_classic(input, Some(sm), false);
         assert!(grid.is_valid());
         assert!(grid.is_fully_marked());
         assert!(grid.is_complete());

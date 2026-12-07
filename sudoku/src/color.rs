@@ -127,6 +127,10 @@ impl BitSet<Color, u128> for ColorSet {
             Some(Color(self.data.ilog2() as u8))
         }
     }
+
+    fn nonempty_intersection(&self, other: &Self) -> bool {
+        self.data & other.get_data() != 0
+    }
 }
 
 impl PartialOrd for ColorSet {

@@ -148,6 +148,10 @@ impl BitSet<Digit, u16> for DigitSet {
             Digit::from_u8(self.data.ilog2() as u8)
         }
     }
+
+    fn nonempty_intersection(&self, other: &Self) -> bool {
+        self.data & other.get_data() != 0
+    }
 }
 
 impl IntoIterator for DigitSet {

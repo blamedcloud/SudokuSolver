@@ -4,6 +4,7 @@ pub mod arrow_has_digit;
 pub mod arrow_pairs;
 pub mod region_subgroup;
 pub mod pair_vision_overlap;
+pub mod triple_vision_overlap;
 
 use std::collections::{BTreeSet, BinaryHeap};
 use sudoku::grid::Grid;
@@ -15,6 +16,7 @@ use crate::solve_strategy::group_intersection::GroupIntersectionStrategy;
 use crate::solve_strategy::only_available_cell::OnlyAvailableCellStrategy;
 use crate::solve_strategy::pair_vision_overlap::PairVisionOverlapStrategy;
 use crate::solve_strategy::region_subgroup::RegionSubGroupStrategy;
+use crate::solve_strategy::triple_vision_overlap::TripleVisionOverlapStrategy;
 use crate::solver::Solver;
 
 const GROUP_SIZE: u8 = 9; // a full group of every digit has 9 cells
@@ -25,6 +27,7 @@ pub enum SolveStrategyName {
     GroupIntersection,
     RegionSubGroup,
     PairVisionOverlap,
+    TripleVisionOverlap,
     ArrowHasDigit,
     ArrowPairs,
 }
@@ -36,6 +39,7 @@ impl SolveStrategyName {
         vec.push(Box::new(GroupIntersectionStrategy));
         vec.push(Box::new(RegionSubGroupStrategy));
         vec.push(Box::new(PairVisionOverlapStrategy));
+        vec.push(Box::new(TripleVisionOverlapStrategy));
         vec.push(Box::new(ArrowHasDigitStrategy));
         vec.push(Box::new(ArrowPairStrategy));
         vec

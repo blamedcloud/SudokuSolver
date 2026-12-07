@@ -27,6 +27,8 @@ where
 
     fn last(&self) -> Option<K>;
 
+    fn nonempty_intersection(&self, other: &Self) -> bool;
+
     fn union(left: &Self, right: &Self) -> Self
     where T: Copy + BitOr<Output = T>, Self: Sized
     {

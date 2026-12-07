@@ -52,6 +52,23 @@ impl Grid {
         }
     }
 
+    pub fn find_all_n_sets(&self, n: u8) -> BTreeMap<DigitSet, CellSet> {
+        let mut all_sets: BTreeMap<DigitSet, CellSet> = BTreeMap::new();
+        for i in 0..GRID_SIZE {
+            let coord = CellCoords::from_u8(i).unwrap();
+            let cell = self.get_cell(coord);
+            if !cell.has_digit() && cell.get_num_possible_digits() == n {
+                let digits = cell.get_possible_digits().unwrap();
+                if all_sets.contains_key(&digits) {
+                    all_sets.get_mut(&digits).unwrap().insert(coord);
+                } else {
+                    all_sets.insert(*digits, CellSet::single(coord));
+                }
+            }
+        }
+        all_sets
+    }
+
     pub fn add_new_color(&mut self, color_type: ColorType, digit_data: DigitData) -> Color {
         let color = self.get_next_color();
         self.used_colors.insert(color);
